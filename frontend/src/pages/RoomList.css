@@ -1,0 +1,233 @@
+/* =================================
+   ROOM LIST - GLOBAL
+================================= */
+main.min-h-screen.bg-\[\#e8eef7\] {
+  width: 100%;
+  min-height: 100vh;
+}
+main.min-h-screen.bg-\[\#e8eef7\] > div.mx-auto {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+}
+/* =================================
+   SEARCH PANEL
+================================= */
+main.min-h-screen.bg-\[\#e8eef7\] section.relative {
+  background: #fff;
+  border: none;
+  border-radius: 0 0 18px 18px;
+  box-shadow: 0 5px 24px rgba(23, 61, 120, 0.07);
+  padding: 26px 30px;
+}
+main.min-h-screen.bg-\[\#e8eef7\] section.relative label,
+main.min-h-screen.bg-\[\#e8eef7\] section.relative form > div > div {
+  border: 1px solid #dce4f0;
+  border-radius: 10px;
+  background: #f8faff;
+  transition: border-color .2s, box-shadow .2s;
+}
+main.min-h-screen.bg-\[\#e8eef7\] section.relative label:focus-within,
+main.min-h-screen.bg-\[\#e8eef7\] section.relative form > div > div:focus-within {
+  border-color: #e38e49;
+  box-shadow: 0 0 0 3px rgba(227, 142, 73, .10);
+}
+main.min-h-screen.bg-\[\#e8eef7\] section.relative form > button {
+  background: #e38e49;
+  border-radius: 9px;
+  padding: 12px 24px;
+  font-size: 12px;
+  transition: .2s;
+}
+main.min-h-screen.bg-\[\#e8eef7\] section.relative form > button:hover {
+  background: #ca7536;
+}
+/* =================================
+   RESULTS LAYOUT
+================================= */
+#room-results {
+  width: 100%;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 26px;
+  margin-top: 26px;
+}
+/* =================================
+   FILTER SIDEBAR
+================================= */
+#room-results aside > div:first-child h2 {
+  font-size: 16px;
+}
+#room-results aside > div:first-child button {
+  color: #e38e49;
+  font-size: 12px;
+}
+#room-results aside > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#room-results aside > div:last-child > div {
+  border: 1px solid #dce4f0;
+  border-radius: 11px;
+  overflow: hidden;
+  background: #fff;
+}
+#room-results aside > div:last-child > div > button {
+  background: #edf3fc;
+  padding: 13px 15px;
+  transition: .2s;
+}
+#room-results aside > div:last-child > div > button:hover {
+  background: #fff0e3;
+}
+#room-results aside input[type="checkbox"] {
+  accent-color: #e38e49;
+}
+/* =================================
+   ROOM RESULTS
+================================= */
+#room-results > div:last-child > div:first-child {
+  background: #fff;
+  border: 1px solid #e1e8f1;
+  border-radius: 11px;
+  padding: 14px 18px;
+}
+#room-results > div:last-child > div:first-child select {
+  color: #e38e49;
+  font-weight: 600;
+}
+#room-results > div:last-child input[type="text"] {
+  background: #fff;
+  border: 1px solid #dce4f0;
+  border-radius: 10px;
+  padding: 13px 16px;
+  font-size: 13px;
+}
+#room-results > div:last-child input[type="text"]:focus {
+  border-color: #e38e49;
+  box-shadow: 0 0 0 3px rgba(227, 142, 73, .10);
+}
+/* =================================
+   ROOM CARDS
+================================= */
+#room-results article {
+  background: #fff;
+  border: 1px solid #e2e9f2;
+  border-radius: 13px;
+  overflow: hidden;
+  box-shadow: 0 3px 12px rgba(23, 61, 120, .04);
+  transition: transform .2s, box-shadow .2s;
+}
+#room-results article:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 9px 25px rgba(23, 61, 120, .09);
+}
+#room-results article img {
+  transition: transform .4s;
+}
+#room-results article:hover img {
+  transform: scale(1.04);
+}
+#room-results article > div:nth-child(2) {
+  padding: 20px;
+}
+#room-results article > div:nth-child(2) > div:first-child span:first-child {
+  background: #fff0e3;
+  color: #c87536;
+  border-radius: 5px;
+}
+#room-results article > div:last-child {
+  background: #f6f8fc;
+  border-color: #e7edf5;
+}
+#room-results article > div:last-child button {
+  background: #e38e49;
+  border-radius: 8px;
+  padding: 11px 15px;
+  white-space: nowrap;
+  transition: .2s;
+}
+#room-results article > div:last-child button:hover {
+  background: #ca7536;
+}
+#room-results article button[aria-label],
+#room-results article button:has(+ *) {
+  transition: .2s;
+}
+#room-results article > div:first-child > button {
+  color: #e38e49;
+}
+/* =================================
+   EMPTY STATE
+================================= */
+#room-results article + div {
+  border-radius: 12px;
+}
+/* =================================
+   TABLET
+================================= */
+@media (max-width: 1000px) {
+  #room-results {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 18px;
+  }
+  #room-results article {
+    grid-template-columns: 135px minmax(0, 1fr);
+  }
+}
+/* =================================
+   MOBILE
+================================= */
+@media (max-width: 849px) {
+  main.min-h-screen.bg-\[\#e8eef7\] {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  main.min-h-screen.bg-\[\#e8eef7\] section.relative {
+    padding: 18px;
+  }
+  #room-results {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  #room-results aside > div:last-child {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  #room-results article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #room-results article > div:first-child {
+    height: 200px;
+  }
+  #room-results article > div:nth-child(2) {
+    padding: 17px;
+  }
+  #room-results article > div:last-child {
+    grid-column: auto;
+    border-top: 1px solid #e7edf5;
+    border-left: none;
+  }
+}
+@media (max-width: 520px) {
+  main.min-h-screen.bg-\[\#e8eef7\] {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  main.min-h-screen.bg-\[\#e8eef7\] section.relative {
+    padding: 15px;
+  }
+  main.min-h-screen.bg-\[\#e8eef7\] section.relative form > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #room-results aside > div:last-child {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #room-results article > div:first-child {
+    height: 180px;
+  }
+  #room-results > div:last-child > div:first-child {
+    padding: 12px;
+  }
+}
