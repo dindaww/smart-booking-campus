@@ -72,6 +72,6 @@ Centang dan isi hasil aktual. Pisahkan hasil tes dari hasil baca kode.
 
 - `php artisan test --filter=RoomRecommendationTest`: lulus, 13 tes / 62 assertion.
 - `php artisan test --filter=SecurityAuthorizationTest`: 9 tes, 8 lulus; satu gagal karena bug S-16 pada validasi upload milik BE.
-- `php artisan test`: 31 tes, 30 lulus, 1 gagal (S-16).
+- `php artisan test`: 31 tes, 30 lulus, 1 gagal, 212 assertion (S-16).
 - `composer audit`: 5 advisory pada 3 paket; `npm audit`: 1 advisory Critical pada cross-spawn 7.0.6. Rincian dicatat pada S-15.
 - Temuan lintas pemilik yang masih terbuka: S-08 (BE, kredensial seeder), S-09 (BE, permission belum ditegakkan), F-07/S-12/S-13 (FE), S-14 (proses tim). A-03 memerlukan perubahan frontend satu baris.
