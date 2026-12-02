@@ -87,7 +87,6 @@ function AdminLayout() {
             <small>Room Booking Management</small>
           </div>
           <div className="admin-topbar-actions">
-            <a className="button button-outline" href="/">← View application</a>
             <button className="button button-outline" type="button" onClick={handleLogout}>Log out</button>
           </div>
         </header>

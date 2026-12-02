@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { getFacilities } from '../services/roomService'
 import { getRoomRecommendations } from '../services/aiService'
 import { getApiErrorMessage } from '../services/bookingService'
+import useBookingPolicy from '../hooks/useBookingPolicy'
+import { zonedDateTimeToIso } from '../utils/campusTime'
 
 // Share the lookup across Strict Mode's development remount so it only makes one request.
 let facilityOptionsRequest
@@ -18,6 +20,7 @@ function loadFacilityOptions() {
 }
 
 function AIRecommendation() {
+  const { timezone } = useBookingPolicy()
   const [facilityOptions, setFacilityOptions] = useState([])
   const [facilitiesLoading, setFacilitiesLoading] = useState(true)
   const [facilitiesError, setFacilitiesError] = useState('')
@@ -61,8 +64,8 @@ function AIRecommendation() {
     setError('')
     setResult(null)
 
-    const startAt = new Date(`${date}T${startTime}:00+08:00`)
-    const endAt = new Date(`${date}T${endTime}:00+08:00`)
+    const startAt = new Date(zonedDateTimeToIso(date, startTime, timezone))
+    const endAt = new Date(zonedDateTimeToIso(date, endTime, timezone))
 
     if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) {
       setError('End time must be later than start time.')
@@ -77,13 +80,16 @@ function AIRecommendation() {
     try {
       const response = await getRoomRecommendations({
         attendees: Number(attendees),
-        facilities: selectedFacilities,
+        // Backend memfilter berdasarkan ID fasilitas, bukan nama.
+        facility_ids: facilityOptions.filter((facility) => selectedFacilities.includes(facility.name)).map((facility) => facility.id),
         start_at: startAt.toISOString(),
         end_at: endAt.toISOString(),
         activity_type: activity.trim() || undefined,
       })
+      // Preserve the backend's ordered recommendation items, including each nested room.
+      const rooms = response.data?.recommendations ?? []
       setResult({
-        rooms: response.data?.recommendations ?? [],
+        rooms,
         criteria: { date, startTime, endTime, attendees: Number(attendees), facilities: selectedFacilities },
       })
     } catch (requestError) {
@@ -209,13 +215,15 @@ function AIRecommendation() {
                     <div className="ai-result-body">
                       <div className="ai-result-head">
                         <div>
-                          <p className="eyebrow">{room.code} · {room.category || 'Room'}</p>
+                          <p className="eyebrow">{room.code} · {room.building}</p>
                           <h3>{room.name}</h3>
                           <p className="muted">⌖ {room.building} · {room.floor} · Capacity {room.capacity}</p>
                         </div>
-                        <span className="match-badge" title="How well this room fits your capacity and facility needs">
-                          {Math.round(item.match_score)}% match
-                        </span>
+                        {selectedFacilities.length > 0 && (
+                          <span className="match-badge" title="Required facilities this room has">
+                            {matched.length}/{selectedFacilities.length} facilities
+                          </span>
+                        )}
                       </div>
                       <div className="facility-tags">
                         {matched.map((name) => <span key={name} className="facility-match">✓ {name}</span>)}

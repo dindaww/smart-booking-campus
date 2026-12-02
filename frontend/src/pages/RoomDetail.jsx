@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getRoomAvailability, getRoomDetail } from '../services/roomService'
 import PageMetadata from '../components/PageMetadata'
+import { getRoomMetadata } from '../seo/metadata'
 import RoomImage from '../components/RoomImage'
-import { DEFAULT_BOOKING_POLICY } from '../utils/bookingPolicy'
-import { getCampusDateKey } from '../utils/campusTime'
-
-const openingHour = Number(DEFAULT_BOOKING_POLICY.openTime.slice(0, 2))
-const closingHour = Number(DEFAULT_BOOKING_POLICY.closeTime.slice(0, 2))
+import useBookingPolicy from '../hooks/useBookingPolicy'
+import { formatCampusTime, getCampusDateKey, timeToMinutes, zonedDateTimeToIso } from '../utils/campusTime'
 
 function RoomDetail() {
   const { roomId } = useParams()
+  const { timezone, openTime, closeTime } = useBookingPolicy()
+  const openingHour = Math.floor(timeToMinutes(openTime) / 60)
+  const closingHour = Math.ceil(timeToMinutes(closeTime) / 60)
   const [scheduleDate, setScheduleDate] = useState(() => getCampusDateKey())
   const [room, setRoom] = useState(null)
   const [loadedRoomId, setLoadedRoomId] = useState(null)
@@ -48,10 +49,9 @@ function RoomDetail() {
   useEffect(() => {
     if (!roomId || !scheduleDate) return undefined
     let active = true
-    const startAt = `${scheduleDate}T${String(openingHour).padStart(2, '0')}:00:00+08:00`
-    const endAt = `${scheduleDate}T${String(closingHour).padStart(2, '0')}:00:00+08:00`
 
-    getRoomAvailability(roomId, { start_at: startAt, end_at: endAt })
+    // Backend menerima ?date=YYYY-MM-DD dan menghitung satu hari penuh menurut zona waktu kampus.
+    getRoomAvailability(roomId, { date: scheduleDate })
       .then((result) => {
         if (active) {
           setAvailability(result.data)
@@ -78,8 +78,8 @@ function RoomDetail() {
       const hour = openingHour + index
       const start = `${String(hour).padStart(2, '0')}:00`
       const end = `${String(hour + 1).padStart(2, '0')}:00`
-      const slotStart = new Date(`${scheduleDate}T${start}:00+08:00`)
-      const slotEnd = new Date(`${scheduleDate}T${end}:00+08:00`)
+      const slotStart = new Date(zonedDateTimeToIso(scheduleDate, start, timezone))
+      const slotEnd = new Date(zonedDateTimeToIso(scheduleDate, end, timezone))
       const booking = bookedSlots.find((slot) => (
         new Date(slot.start_at) < slotEnd && new Date(slot.end_at) > slotStart
       ))
@@ -87,7 +87,7 @@ function RoomDetail() {
       return { hour, start, end, booking, isPast }
     },
     )
-  }, [availability, scheduleDate, currentTime])
+  }, [availability, scheduleDate, currentTime, openingHour, closingHour, timezone])
 
   if (loadedRoomId !== roomId) {
     return <main className="content-wrap"><section className="empty-panel"><h1>Loading room...</h1><p className="muted">Fetching room details from the database.</p></section></main>
@@ -96,6 +96,7 @@ function RoomDetail() {
   if (error || !room) {
     return (
       <main className="content-wrap">
+        <PageMetadata title="Room Not Found | Smart Campus" path={`/rooms/${roomId}`} noIndex />
         <section className="empty-panel">
           <h1>Room not found</h1>
           <p className="muted">{error || 'This room is not available.'}</p>
@@ -106,20 +107,10 @@ function RoomDetail() {
   }
 
   const isActive = room.status === 'active'
-  const roomFacilities = (room.facilities || []).map((facility) => facility.name).filter(Boolean)
-  const seoDescription = [
-    `View ${room.name} in ${room.building}. Capacity: ${room.capacity} people.`,
-    roomFacilities.length ? `Facilities: ${roomFacilities.join(', ')}.` : '',
-    room.description || '',
-  ].filter(Boolean).join(' ')
 
   return (
     <main className="content-wrap">
-      <PageMetadata
-        title={`${room.name} | Room Details | Smart Campus`}
-        description={seoDescription}
-        image={room.image_url || undefined}
-      />
+      <PageMetadata {...getRoomMetadata(room, roomId)} />
       <Link to="/rooms" className="back-link">← Back to room list</Link>
 
       <section className="detail-heading">
@@ -189,7 +180,7 @@ function RoomDetail() {
                     {booking ? (
                       <div className={`timeline-slot slot-${statusClass}`}>
                         <strong>{booking.status === 'pending' ? 'On hold · Pending' : 'Booked · Approved'}</strong>
-                        <small>{new Date(booking.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: DEFAULT_BOOKING_POLICY.timezone })}–{new Date(booking.end_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: DEFAULT_BOOKING_POLICY.timezone })}</small>
+                        <small>{formatCampusTime(booking.start_at, timezone)}–{formatCampusTime(booking.end_at, timezone)}</small>
                       </div>
                     ) : isPast ? (
                       <div className="timeline-slot slot-past" aria-disabled="true"><span>Past</span></div>

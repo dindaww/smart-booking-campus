@@ -26,3 +26,15 @@ export const getFacilities = async () => {
   const response = await api.get('/api/v1/facilities', { timeout: 10000 })
   return response.data
 }
+
+// Jadwal semua ruangan aktif untuk rentang tanggal kampus (YYYY-MM-DD, maksimal 93 hari).
+// Satu permintaan sudah memuat ruangan, jam operasional, dan booking pending/approved tanpa data pribadi.
+export const getRoomSchedule = async ({ from, to }) => {
+  const response = await api.get('/api/v1/rooms/schedule', { params: { from, to } })
+  return response.data
+}
+
+export const getBookingPolicy = async () => {
+  const response = await api.get('/api/v1/booking-policy')
+  return response.data
+}

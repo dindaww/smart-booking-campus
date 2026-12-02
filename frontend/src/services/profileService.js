@@ -19,7 +19,7 @@ export const profileService = {
   },
   async updateProfile(payload) {
     try {
-      const response = await api.patch('/api/v1/profile', payload)
+      const response = await api.put('/api/v1/profile', payload)
       return { success: true, profile: response.data?.data || null, message: response.data?.meta?.message }
     } catch (error) {
       return { success: false, message: getMessage(error, 'Could not update profile.') }
