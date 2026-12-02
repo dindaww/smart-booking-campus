@@ -83,7 +83,7 @@ function AIRecommendation() {
         activity_type: activity.trim() || undefined,
       })
       setResult({
-        rooms: response.data || [],
+        rooms: response.data?.recommendations ?? [],
         criteria: { date, startTime, endTime, attendees: Number(attendees), facilities: selectedFacilities },
       })
     } catch (requestError) {
