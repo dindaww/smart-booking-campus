@@ -10,12 +10,15 @@ use App\Models\BookingDocument;
 use App\Models\BookingStatusHistory;
 use App\Models\Notification;
 use App\Models\Room;
+use App\Notifications\BookingApproved;
+use App\Notifications\BookingRejected;
 use App\Services\BookingLockService;
 use App\Services\BookingPolicyService;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminBookingController extends Controller
@@ -197,6 +200,15 @@ class AdminBookingController extends Controller
                 ]);
             }
         );
+
+        try {
+            $notification = $newStatus === 'approved'
+                ? new BookingApproved($updatedBooking, $this->policyService->getTimezone())
+                : new BookingRejected($updatedBooking, $this->policyService->getTimezone());
+            $updatedBooking->user->notify($notification);
+        } catch (\Throwable) {
+            Log::warning('Booking notification dispatch failed.');
+        }
 
         return response()->json([
             'data' => $this->formatAdminBooking($updatedBooking),
