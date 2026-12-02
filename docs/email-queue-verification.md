@@ -81,3 +81,15 @@ Secara keseluruhan, pemilik melaporkan **enam email** diterima: satu uji SMTP da
 - Rejection frontend masih menghasilkan 422 karena mismatch `reason`/`rejection_reason` (S-19). Cancellation frontend masih terhambat S-17; direct API cancellation berhasil menurut pengujian pemilik.
 - Email ke alamat produksi tidak diuji. Hasil Mailtrap membuktikan pengiriman ke sandbox pada konfigurasi lokal saja.
 - Kegagalan koneksi Wi-Fi ke SMTP tidak memiliki penyebab yang terkonfirmasi.
+
+## Smoke test email setelah pembaruan dependency
+
+Pemilik melaporkan smoke test lokal tambahan pada 2 Desember 2026 setelah dependency security update. Backend dan frontend berhasil direstart. Konfigurasi efektif tetap Mailtrap Email Sandbox pada port 2525 dan queue `database`.
+
+- Email SMTP langsung **“Smart Campus - Post Update SMTP Test”** diterima di Mailtrap.
+- Satu Mailable terisolasi dikirim ke queue bernama `smoke-post-update`; tidak ada booking baru yang dibuat.
+- ID job: `7`. Kondisi awal: pending/failed `0/0`. Sesudah dispatch: jumlah job smoke `1`, pending `1`, failed `0`. Sesudah pemrosesan: jumlah job smoke, pending, dan failed semuanya `0`.
+- Screenshot Mailtrap dilaporkan mengonfirmasi email **“Smart Campus - Post Update Queue Test”** diterima. Output worker `DONE` tidak diberikan, sehingga tidak dicatat sebagai observasi.
+- Smoke Mailable tunggal ini memeriksa alur SMTP/queue dasar, tetapi bukan pengganti uji integrasi lengkap semua notifikasi booking. Pengiriman ke SMTP produksi, operasi worker terus-menerus, dan retry/backoff otomatis tetap belum diverifikasi.
+
+Rincian dependency remediation, automated regression results, dan keterbatasan PHP platform tercatat di `docs/dependency-audit-verification.md`.
