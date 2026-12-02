@@ -93,7 +93,7 @@ function BookingHistory() {
               <article className="history-row" key={booking.id}>
                 <div>
                   <strong>{booking.room?.name || 'Campus room'}</strong>
-                  <small>{booking.reference || `#${booking.id}`} · {booking.purpose}</small>
+                  <small>{booking.public_ref || `#${booking.id}`} · {booking.purpose}</small>
                 </div>
                 <div>
                   <strong>{formatDate(booking.start_at)}</strong>

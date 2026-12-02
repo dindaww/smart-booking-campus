@@ -99,7 +99,7 @@ function BookingDetail() {
         <div className="section-heading">
           <div>
             <p className="eyebrow">REQUEST DETAILS</p>
-            <h1>{booking.reference || `#${booking.id}`}</h1>
+            <h1>{booking.public_ref || `#${booking.id}`}</h1>
           </div>
           <span className={`status-pill status-${status}`}>{statusLabel}</span>
         </div>
@@ -115,11 +115,15 @@ function BookingDetail() {
           <div>
             <small>Requirement document</small>
             <strong>
-              {booking.requirement_file?.url ? (
-                <a className="text-link" href={booking.requirement_file.url} target="_blank" rel="noreferrer">
-                  {booking.requirement_file.name || 'View document'}
-                </a>
-              ) : '—'}
+              {(booking.requirement_documents || []).length ? booking.requirement_documents.map((document) => (
+                <span className="document-link" key={document.id}>
+                  <a className="text-link" href={document.preview_url} target="_blank" rel="noreferrer">
+                    {document.original_name || 'View document'}
+                  </a>
+                  {' · '}
+                  <a className="text-link" href={document.download_url}>Download</a>
+                </span>
+              )) : '—'}
             </strong>
           </div>
           <div><small>Submitted</small><strong>{formatDate(booking.created_at)}</strong></div>

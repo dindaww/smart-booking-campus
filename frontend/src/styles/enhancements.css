@@ -615,3 +615,38 @@ a.grid-cell.cell-free:focus-visible {
 .admin-table-scroll td small {
   display: block;
 }
+
+/* ------------------------------------------------ Kalender ketersediaan ruangan */
+.cal-help { margin: 6px 0 0; font-size: 12px; line-height: 1.5; }
+
+/* Strip hari satu minggu (mirip referensi: hari terpilih berupa lingkaran biru) */
+.week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; }
+.week-day { display: grid; justify-items: center; gap: 6px; padding: 8px 0; color: #173b70; background: transparent; border: 0; border-radius: 10px; cursor: pointer; }
+.week-day small { color: #8390a1; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.week-day span { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; font-size: 14px; font-weight: 700; }
+.week-day:hover span { background: #edf2fb; }
+.week-day.is-today span { box-shadow: inset 0 0 0 1px #1f509a; color: #1f509a; }
+.week-day.is-selected span { color: #fff; background: #1f509a; box-shadow: none; }
+.week-day:focus-visible { outline: 2px solid #1f509a; outline-offset: 1px; }
+
+.schedule-summary { margin: 0; color: #173b70; font-size: 12px; }
+.schedule-legend .legend-free { background: #d9f1e5; }
+.availability-badge.partial { color: #8a5a12; background: #fff0d8; }
+
+/* Daftar jam yang sudah dibooking: sumbu waktu di kiri, kartu berwarna di kanan */
+.availability-timeline { position: relative; margin: 6px 0 12px; }
+.timeline-hour { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid #edf0f5; }
+.timeline-hour span { position: absolute; top: -8px; left: 0; width: 44px; color: #8390a1; font-size: 11px; background: #fff; }
+.timeline-lane { position: absolute; top: 0; bottom: 0; left: 52px; right: 0; }
+.timeline-card { position: absolute; left: 0; right: 0; display: grid; align-content: center; gap: 2px; padding: 5px 12px 5px 14px; overflow: hidden; border-left: 4px solid; border-radius: 10px; }
+.timeline-card.is-approved { color: #173b70; background: #edf2fb; border-color: #1f509a; }
+.timeline-card.is-pending { color: #6b4311; background: #fff3e6; border-color: #e38e49; }
+.timeline-card strong { font-size: 13px; }
+.timeline-card-time { font-size: 11px; opacity: .85; }
+.timeline-card .status-pill { position: absolute; top: 8px; right: 10px; padding: 2px 8px; font-size: 9px; font-style: normal; }
+.free-summary { margin: 0 0 12px; color: #1d7a4a; font-size: 12px; }
+.daily-room-expanded .button-wide { margin-top: 2px; }
+@media (max-width: 650px) {
+  .week-day span { width: 30px; height: 30px; font-size: 13px; }
+  .timeline-card .status-pill { display: none; }
+}

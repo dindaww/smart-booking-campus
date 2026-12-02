@@ -3,17 +3,23 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   getFacilities,
   getRoomCategories,
+  getRoomSchedule,
   getRooms,
 } from '../services/roomService'
 import RoomImage from '../components/RoomImage'
+import useBookingPolicy from '../hooks/useBookingPolicy'
+import { isRoomFreeBetween } from '../utils/roomSchedule'
+import { timeToMinutes, zonedDateTimeToIso } from '../utils/campusTime'
 
 const pageSize = 3
 
 function RoomList() {
+  const { timezone, openTime, closeTime } = useBookingPolicy()
   const [searchParams, setSearchParams] = useSearchParams()
   const [rooms, setRooms] = useState([])
   const [categories, setCategories] = useState([])
   const [facilityOptions, setFacilityOptions] = useState([])
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false)
   const [meta, setMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -41,6 +47,7 @@ function RoomList() {
       .catch(() => {
         // Catalog remains usable if optional filter metadata cannot be loaded.
       })
+      .finally(() => { if (active) setCategoriesLoaded(true) })
 
     return () => {
       active = false
@@ -48,32 +55,51 @@ function RoomList() {
   }, [])
 
   const queryRangeValid = Boolean(date && startTime && endTime && endTime > startTime)
+  const outsideHours = queryRangeValid && (timeToMinutes(startTime) < timeToMinutes(openTime) || timeToMinutes(endTime) > timeToMinutes(closeTime))
+  // Pilihan bisa berupa slug (dari link beranda) atau ID; backend hanya menerima category_id.
+  const categoryId = categories.find((item) => String(item.id) === category || item.slug === category)?.id
 
   useEffect(() => {
     let active = true
+
+    // Tunggu daftar kategori supaya slug dari link beranda bisa dikonversi ke ID sebelum menarik data.
+    if (category && !categoriesLoaded) return undefined
 
     const fetchRooms = async () => {
       try {
         setLoading(true)
         setError('')
 
-        const params = {
-          page,
-          per_page: pageSize,
-          sort_by: 'name',
-          sort_dir: 'asc',
-        }
+        const params = { page, per_page: pageSize }
 
         if (keyword.trim()) params.q = keyword.trim()
         if (building) params.building = building
-        if (category) params.category = category
+        if (categoryId) params.category_id = categoryId
         if (capacity) params.min_capacity = Number(capacity)
-        if (facilities.length) params.facilities = facilities
+        if (facilities.length) params.facility_ids = facilities
 
         if (queryRangeValid) {
-          params.start_at = `${date}T${startTime}:00+08:00`
-          params.end_at = `${date}T${endTime}:00+08:00`
-          params.available_only = true
+          // Endpoint /rooms tidak punya filter jam. Ambil ruangan yang cocok dengan filter lain (maks. 100),
+          // lalu buang yang bentrok dengan jadwal dari /rooms/schedule, dan bagi halaman di sisi klien.
+          if (outsideHours) {
+            setRooms([])
+            setMeta({ current_page: 1, last_page: 1, total: 0 })
+            return
+          }
+          const [catalog, schedule] = await Promise.all([
+            getRooms({ ...params, page: 1, per_page: 100 }),
+            getRoomSchedule({ from: date, to: date }),
+          ])
+          if (!active) return
+          const startIso = zonedDateTimeToIso(date, startTime, timezone)
+          const endIso = zonedDateTimeToIso(date, endTime, timezone)
+          const bookingsByRoom = new Map((schedule.data?.rooms || []).map((room) => [room.id, room.bookings]))
+          const free = (catalog.data || []).filter((room) => isRoomFreeBetween(bookingsByRoom.get(room.id) || [], startIso, endIso))
+          const lastPage = Math.max(1, Math.ceil(free.length / pageSize))
+          const currentPage = Math.min(page, lastPage)
+          setRooms(free.slice((currentPage - 1) * pageSize, currentPage * pageSize))
+          setMeta({ current_page: currentPage, last_page: lastPage, total: free.length })
+          return
         }
 
         const result = await getRooms(params)
@@ -96,7 +122,7 @@ function RoomList() {
     return () => {
       active = false
     }
-  }, [page, keyword, building, category, capacity, facilities, date, startTime, endTime, queryRangeValid, retryKey])
+  }, [page, keyword, building, categoryId, category, categoriesLoaded, capacity, facilities, date, startTime, endTime, queryRangeValid, outsideHours, timezone, retryKey])
 
   const resetFilters = () => {
     setKeyword('')
@@ -171,10 +197,10 @@ function RoomList() {
           </label>
           <label className="field">
             Room type
-            <select value={category} onChange={updateFilter(setCategory)}>
+            <select value={categoryId ?? ''} onChange={updateFilter(setCategory)}>
               <option value="">All room types</option>
               {categories.map((item) => (
-                <option key={item.id} value={item.slug || item.id}>{item.name}</option>
+                <option key={item.id} value={item.id}>{item.name}</option>
               ))}
             </select>
           </label>
@@ -183,6 +209,9 @@ function RoomList() {
             <input type="number" min="1" value={capacity} onChange={updateFilter(setCapacity)} placeholder="Number of people" />
           </label>
         </div>
+        {outsideHours && (
+          <p className="muted" role="status">Rooms can only be booked between {openTime} and {closeTime}, so no rooms are shown for that time.</p>
+        )}
         {(date || startTime || endTime) && !queryRangeValid && (
           <p className="muted" role="status">
             Select a date, start time, and end time (later than the start) to filter by availability.

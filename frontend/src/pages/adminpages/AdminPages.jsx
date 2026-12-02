@@ -27,7 +27,7 @@ const MAX_PHOTO_BYTES = 4 * 1024 * 1024
 const formatDate = (value) => (value ? dateFormatter.format(new Date(value)) : '—')
 const formatTime = (value) => (value ? timeFormatter.format(new Date(value)) : '')
 const capitalize = (value = '') => value.charAt(0).toUpperCase() + value.slice(1)
-const bookingReference = (booking) => booking?.reference ?? booking?.public_ref ?? '—'
+const bookingReference = (booking) => booking?.public_ref ?? '—'
 
 const ROOM_STATUS_CLASS = { active: 'status-approved', maintenance: 'status-pending', inactive: 'status-cancelled' }
 
@@ -95,7 +95,7 @@ function AdminDashboard() {
             <article>
               <span>Total rooms</span>
               <strong>{data.summary?.rooms?.total ?? 0}</strong>
-              <small>{data.summary?.rooms?.active ?? 0} active · {data.summary?.rooms?.maintenance ?? 0} maintenance</small>
+              <small>{data.summary?.rooms?.active ?? 0} active · {(data.summary?.rooms?.total ?? 0) - (data.summary?.rooms?.active ?? 0)} not active</small>
             </article>
             <article>
               <span>Total users</span>
@@ -562,6 +562,7 @@ function FacilityManagement() {
   const [editingName, setEditingName] = useState('')
   const [busy, setBusy] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const nameInputRef = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -599,7 +600,11 @@ function FacilityManagement() {
   const handleAdd = async (event) => {
     event.preventDefault()
     const name = newName.trim()
-    if (!name) return
+    if (!name) {
+      setMessage('Enter a facility name first.')
+      nameInputRef.current?.focus()
+      return
+    }
     if (await run(() => createFacility(name), `Facility "${name}" was added.`)) setNewName('')
   }
 
@@ -637,10 +642,11 @@ function FacilityManagement() {
         <form className="inline-add-form" onSubmit={handleAdd}>
           <label className="field">
             New facility name
-            <input value={newName} onChange={(event) => setNewName(event.target.value)} maxLength="100" placeholder="e.g. Microphone" />
+            <input ref={nameInputRef} value={newName} onChange={(event) => setNewName(event.target.value)} maxLength="100" placeholder="e.g. Microphone" />
           </label>
-          <button className="button button-primary" type="submit" disabled={busy || !newName.trim()}>＋ Add facility</button>
+          <button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Saving...' : '＋ Add facility'}</button>
         </form>
+        {message && <p className="inline-message admin-inline" role="status">{message}</p>}
 
         {loading ? (
           <LoadingPanel text="Loading facilities..." />
@@ -675,7 +681,6 @@ function FacilityManagement() {
             ))}
           </div>
         )}
-        {message && <p className="inline-message admin-inline" role="status">{message}</p>}
       </section>
     </main>
   )

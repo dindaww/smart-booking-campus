@@ -7,7 +7,7 @@ import Footer from './components/Footer'
 import AuthModal from './components/AuthModal'
 import PageMetadata from './components/PageMetadata'
 import { isAdminUser } from './utils/roles'
-import { getRouteMetadata } from './utils/pageMetadata'
+import { getRouteMetadata } from './seo/metadata'
 
 import LandingPage from './pages/LandingPage'
 import AboutPage from './pages/AboutPage'

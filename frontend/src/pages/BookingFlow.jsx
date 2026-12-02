@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import useAuth from '../hooks/useAuth'
 import RoomImage from '../components/RoomImage'
-import { DEFAULT_BOOKING_POLICY } from '../utils/bookingPolicy'
-import { getCampusDateKey } from '../utils/campusTime'
+import useBookingPolicy from '../hooks/useBookingPolicy'
+import { getCampusDateKey, timeToMinutes, zonedDateTimeToIso } from '../utils/campusTime'
 import { getRoomDetail } from '../services/roomService'
 import {
   createBooking,
@@ -12,10 +12,8 @@ import {
   getApiErrorMessage,
 } from '../services/bookingService'
 
-const OPEN_TIME = DEFAULT_BOOKING_POLICY.openTime
-const CLOSE_TIME = DEFAULT_BOOKING_POLICY.closeTime
-const MAX_FILE_BYTES = 2 * 1024 * 1024
-const ALLOWED_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
+const MAX_FILE_BYTES = 5 * 1024 * 1024 // sama dengan batas backend (5 MB)
+const ALLOWED_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 const ACTIVITY_OPTIONS = [
   'Lecture / class',
   'Seminar / workshop',
@@ -76,7 +74,7 @@ function BookingConfirmation({ booking, loading, error }) {
         <div className="confirmation-summary">
           <div>
             <small>Booking reference</small>
-            <strong>{booking.reference || `#${booking.id}`}</strong>
+            <strong>{booking.public_ref || `#${booking.id}`}</strong>
           </div>
           <div>
             <small>Room</small>
@@ -155,6 +153,7 @@ function BookingFlow({ confirmation = false }) {
   const location = useLocation()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { timezone, openTime: OPEN_TIME, closeTime: CLOSE_TIME, minDurationMinutes, maxDurationMinutes } = useBookingPolicy()
   const [room, setRoom] = useState(location.state?.room || null)
   const [loadingRoom, setLoadingRoom] = useState(!location.state?.room && !confirmation)
   const [submitting, setSubmitting] = useState(false)
@@ -221,9 +220,9 @@ function BookingFlow({ confirmation = false }) {
 
     if (!file) return
     if (!ALLOWED_FILE_TYPES.includes(file.type)) {
-      setFileError('Only PDF, JPG, or PNG files are accepted.')
+      setFileError('Only PDF, JPG, PNG, or WebP files are accepted.')
     } else if (file.size > MAX_FILE_BYTES) {
-      setFileError('The file is larger than 2 MB. Please choose a smaller file.')
+      setFileError('The file is larger than 5 MB. Please choose a smaller file.')
     }
   }
 
@@ -235,8 +234,9 @@ function BookingFlow({ confirmation = false }) {
     const date = formData.get('date')
     const startTime = formData.get('start')
     const endTime = formData.get('end')
-    const startAt = new Date(`${date}T${startTime}:00`)
-    const endAt = new Date(`${date}T${endTime}:00`)
+    // Jam yang diisi pengguna adalah jam kampus, bukan jam browser.
+    const startAt = new Date(zonedDateTimeToIso(date, startTime, timezone))
+    const endAt = new Date(zonedDateTimeToIso(date, endTime, timezone))
     const activity = String(formData.get('activity') || '')
     const purpose = String(formData.get('purpose') || '').trim()
     const file = formData.get('requirement_file')
@@ -247,6 +247,11 @@ function BookingFlow({ confirmation = false }) {
     }
     if (startTime < OPEN_TIME || endTime > CLOSE_TIME) {
       setError(`Bookings must be between ${OPEN_TIME} and ${CLOSE_TIME}.`)
+      return
+    }
+    const durationMinutes = timeToMinutes(endTime) - timeToMinutes(startTime)
+    if (durationMinutes < minDurationMinutes || durationMinutes > maxDurationMinutes) {
+      setError(`Booking duration must be between ${minDurationMinutes} and ${maxDurationMinutes} minutes.`)
       return
     }
     if (startAt <= new Date()) {
@@ -395,13 +400,13 @@ function BookingFlow({ confirmation = false }) {
                 required
                 type="file"
                 name="requirement_file"
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                 onChange={handleFileChange}
                 aria-invalid={Boolean(fileError)}
                 aria-describedby="file-hint"
               />
               <small id="file-hint" className={fileError ? 'field-error' : 'field-hint'} role={fileError ? 'alert' : undefined}>
-                {fileError || (fileName ? `Selected: ${fileName}` : 'PDF, JPG, or PNG · maximum 2 MB')}
+                {fileError || (fileName ? `Selected: ${fileName}` : 'PDF, JPG, PNG, or WebP · maximum 5 MB')}
               </small>
             </label>
           </div>
