@@ -1,6 +1,6 @@
 # Temuan Security + AI — Smart Campus Room Booking
 
-Dasar: baca kode commit `127f2c7` (backend dan frontend). Review statis, **belum ada tes runtime** kecuali yang ditandai "Teruji". Jangan menaruh kredensial atau isi `.env` di file ini.
+Dasar: tinjauan kode pada branch `feature/ai-security-part`, hasil tes otomatis yang disebutkan secara eksplisit, dan hasil uji manual Safari yang dilaporkan pemilik proyek pada 2 Desember 2026. Hasil manual pemilik tidak dijalankan ulang oleh penulis laporan ini. Jangan menaruh kredensial atau isi `.env` di file ini.
 
 Keputusan dosen: (1) AI berbasis query, tanpa LLM; (2) auth session cookie boleh berbeda dari modul asalkan bisa dijelaskan.
 
@@ -14,7 +14,7 @@ Status: `Open`, `Patch siap`, `Dilaporkan`, `Selesai`, `Ditutup (false positive)
 |---|---|---|---|---|---|---|
 | A-01 | Argumen `generateText($systemInstruction, $userPrompt)` tertukar di `search` dan `assistant`: teks user dikirim sebagai *system instruction*, instruksi asli sebagai *user*. Prompt injection jadi lebih mudah. | `backend/app/Http/Controllers/Api/V1/AiController.php` (sekitar baris 97–99 dan 210–212) | High | AI/Sec | Hapus route `search` dan `assistant` (AI berbasis query). Frontend tidak memakainya. | Selesai |
 | A-02 | Key Gemini dikirim lewat query string URL dan pesan exception di-log, sehingga key bisa bocor lewat log. | `backend/app/Services/GeminiService.php` (baris 33 dan blok `catch`) | High | AI/Sec | Hapus `GeminiService`, config Gemini, dan baris `GEMINI_*` di `.env.example` bersama A-01. | Selesai |
-| A-03 | Backend telah mengembalikan `data.recommendations[]` dengan objek `{room, match_score, matched_facilities, all_facilities, reason}`; frontend masih mengisi `rooms` dari seluruh `response.data`, sehingga bentuk respons belum tersambung. | `backend/app/Http/Controllers/Api/V1/AiController.php`; `frontend/src/pages/AIRecommendation.jsx` | High | FE | Frontend membaca `response.data?.recommendations ?? []`. | Dilaporkan |
+| A-03 | Frontend sebelumnya membaca seluruh `response.data` sebagai daftar ruangan, sehingga pemanggilan `.map()` gagal karena backend mengirim objek yang memiliki `recommendations[]`. Kode frontend kini membaca `response.data?.recommendations ?? []`; build berhasil dan pemilik melaporkan crash tidak terjadi lagi di Safari. | `frontend/src/pages/AIRecommendation.jsx`; kontrak `backend/app/Http/Controllers/Api/V1/AiController.php` | High | FE | Selesai; integrasi frontend menggunakan array `recommendations`. | Selesai |
 | A-04 | Filter fasilitas tidak bekerja: frontend mengirim `facilities` (nama), backend hanya membaca `facility_ids`. | `AiController.php::recommendations` | High | AI/Sec | Backend menerima `facilities` (nama) dan memetakannya ke ID. | Selesai |
 | A-05 | Fallback `assistant` tidak pernah jalan: `generateText` menangkap semua exception dan mengembalikan `null`, jadi balasan `null`. | `AiController.php::assistant` | Medium | AI/Sec | Hilang kalau route dihapus (A-01). | Selesai |
 | A-06 | `search` tidak memanggil `validateBookingInterval`, jadi jam di luar operasional atau masa lalu tidak ditolak. | `AiController.php::search` | Medium | AI/Sec | Hilang kalau route dihapus (A-01). | Selesai |
@@ -26,6 +26,8 @@ Status: `Open`, `Patch siap`, `Dilaporkan`, `Selesai`, `Ditutup (false positive)
 | S-12 | README frontend berisi catatan internal (model permission, kode error, endpoint yang belum ada). Repo bisa diklon tanpa login. | `frontend/README.md` | Low | FE | Pindahkan ke dokumen privat atau ringkas. | Open |
 | S-13 | `demoAuthService.js` tidak diimpor di mana pun. Hanya aktif di mode dev dan hanya menyimpan hash, tapi tetap kode mati. | `frontend/src/services/demoAuthService.js` | Low | FE | Hapus. | Open |
 | S-14 | `.env` ikut masuk ke zip yang dibagikan antar anggota tim. Isi saat ini placeholder, tapi ini kebiasaan berisiko. | Proses tim | Low | Semua | Bagikan lewat GitHub dan `.env.example`; jangan zip `.env`. Jika pernah berisi key asli, rotasi. | Open |
+| S-17 | Booking berhasil dibuat dan tampil di My Bookings, tetapi Booking Confirmation dan Booking Details gagal dengan `Call to undefined relationship [changedBy] on model [App\Models\BookingStatusHistory]`. Dilaporkan dari pemakaian manual lokal oleh pemilik; belum diverifikasi ulang. | Model/resource riwayat status booking di backend (perlu ditinjau BE) | Medium | BE | Periksa relasi `changedBy` dan eager loading/serialisasi riwayat status yang dipakai halaman konfirmasi dan detail. | Open |
+| S-18 | UI aplikasi pengembangan lokal menampilkan rincian exception internal saat error konfirmasi/detail terjadi. Ini isu hardening; dampak pada produksi belum diketahui dan tidak boleh diasumsikan. | UI/API error handling backend (lokasi perlu ditelusuri BE) | Medium | BE | Pastikan respons produksi tidak mengekspos stack trace atau rincian internal; verifikasi konfigurasi dan respons production-like. | Open |
 | S-16 | Positif palsu dari tes sebelumnya: `UploadedFile::fake()->createWithContent()` menetapkan MIME berdasarkan ekstensi `.pdf`. Berkas nyata yang terdeteksi sebagai `text/x-php` ditolak dengan 422. | `backend/tests/Feature/SecurityAuthorizationTest.php`; Laravel `Illuminate\Http\Testing\File::getMimeType()` | N/A | AI/Sec | Tidak perlu perubahan produksi; gunakan berkas nyata dengan pemeriksaan MIME konten dalam tes. | Ditutup (false positive) |
 | S-15 | Audit dependency menemukan advisori: 5 advisory pada `symfony/http-kernel` v8.1.11, `symfony/mailer` v8.1.10, `symfony/routing` v8.1.11; `cross-spawn` 7.0.6 berstatus Critical. | `backend/composer.lock`; `frontend/package-lock.json` | Critical | BE + FE | Perbarui dependency ke versi aman, lalu jalankan ulang audit. | Dilaporkan |
 
@@ -60,13 +62,14 @@ Centang dan isi hasil aktual. Pisahkan hasil tes dari hasil baca kode.
 | T-13 | Setelah logout, cookie lama dipakai lagi | 401 | | ☐ |
 | T-14 | Request POST tanpa header XSRF | 419 | | ☐ |
 | T-15 | `npm audit` (frontend) dan `composer audit` (backend) | Catat temuan | Audit berjalan: Composer menemukan 5 advisory di 3 paket; npm menemukan 1 advisory Critical pada cross-spawn 7.0.6. | ☐ |
-| T-16 | Email: booking dibuat, disetujui, ditolak, dibatalkan | Email diterima di Mailtrap; kegagalan email tidak membatalkan booking | Lulus untuk dispatch dan kegagalan queue: `BookingEmailNotificationTest::test_booking_submission_and_admin_rejection_notify_the_right_recipients` (termasuk persetujuan), `...::test_booking_cancellation_sends_notification_once`, `...::test_notification_dispatch_failure_does_not_fail_booking_creation`. SMTP Mailtrap belum diverifikasi. | ☐ |
+| T-16 | Email: booking dibuat, disetujui, ditolak, dibatalkan | Email diterima di Mailtrap; kegagalan email tidak membatalkan booking | Lulus untuk dispatch dan kegagalan queue menurut Notification::fake; SMTP Mailtrap belum diverifikasi. | ☐ |
+| T-17 | Uji manual AI di Safari oleh pemilik (2 Desember 2026) | Rekomendasi, kapasitas, fasilitas, overlap tepat/parsial, batas bersebelahan, booking, hasil kosong, dan tidak crash | Pemilik melaporkan semua delapan skenario di `docs/ai-architecture.md` berhasil pada aplikasi pengembangan lokal. Termasuk GN3-LAB-302 dikecualikan pada overlap dan kedua lab kembali pada 12:00. Tidak dijalankan ulang secara independen. | ☑ |
 
-## 4. Rencana kirim ke tim
+## 4. Hasil manual pemilik proyek
 
-1. **Sekarang:** A-03 dan A-04 (patch siap, satu baris di frontend), dan satu pesan singkat soal S-08.
-2. **Setelah T-01 sampai T-05 selesai:** kirim tabel temuan yang sudah diperbarui.
-3. **Sebelum pengumpulan:** kirim daftar akhir dan lakukan tes ulang untuk yang sudah diperbaiki.
+Pemilik melaporkan pada 2 Desember 2026 bahwa delapan pemeriksaan Safari fitur AI berhasil pada aplikasi lokal; rincian tanggal, peserta, skor, fasilitas, overlap, booking pending, dan hasil kosong tercatat di `docs/ai-architecture.md`. Pada alur yang sama, Booking Confirmation dan Booking Details menampilkan error relasi `changedBy` (S-17), serta UI pengembangan menampilkan rincian exception (S-18). Laporan manual ini belum diverifikasi ulang oleh tes otomatis dan tidak membuktikan perilaku produksi.
+
+A-03 telah diperbaiki dan frontend build telah berhasil dijalankan. T-08, T-13, T-14, dan pengiriman SMTP nyata masih belum diverifikasi. Temuan S-08/S-09 dan temuan lain yang belum ditutup tetap memerlukan tindak lanjut pemiliknya.
 
 ## Catatan verifikasi
 
@@ -76,4 +79,4 @@ Centang dan isi hasil aktual. Pisahkan hasil tes dari hasil baca kode.
 - `php artisan test`: lulus, 31 tes / 218 assertion.
 - `composer audit`: 5 advisory pada 3 paket; `npm audit`: 1 advisory Critical pada cross-spawn 7.0.6. Rincian dicatat pada S-15.
 - S-16 ditutup sebagai positif palsu setelah tes dengan MIME konten nyata (`text/x-php`) ditolak HTTP 422. Sebelum menjalankan tes, konfigurasi efektif PHPUnit diverifikasi sebagai `smart_campus_booking_test`.
-- Temuan lintas pemilik yang masih terbuka: S-08 (BE, kredensial seeder), S-09 (BE, permission belum ditegakkan), F-07/S-12/S-13 (FE), S-14 (proses tim). A-03 memerlukan perubahan frontend satu baris.
+- Temuan lintas pemilik yang masih terbuka: S-08/S-09/S-17/S-18 (BE), F-07/S-12/S-13 (FE), dan S-14 (proses tim). A-03 sudah selesai.

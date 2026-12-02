@@ -1,8 +1,8 @@
 # Arsitektur Rekomendasi Ruangan Berbasis Query
 
-## Alur
+## Pendekatan dan alur
 
-Rekomendasi memakai aturan deterministik di database. Tidak ada LLM atau API AI pihak ketiga: sistem tidak memerlukan kunci API, tidak menerima prompt injection, dan hasilnya konsisten serta dapat diuji.
+Fitur rekomendasi memakai filter dan penilaian deterministik melalui query Laravel/SQL. Sesuai keputusan dosen, fitur ini tidak memakai LLM maupun API AI pihak ketiga. Sistem tidak membutuhkan kunci API, tidak memasukkan teks pengguna ke prompt, dan hasilnya dapat diulang serta diuji.
 
 ```mermaid
 sequenceDiagram
@@ -29,22 +29,46 @@ sequenceDiagram
     Laravel-->>React: JSON data.recommendations
 ```
 
-## Filter dan skor
+## Filter, overlap, dan skor
 
-Filter wajib mencakup ruang aktif, kapasitas sekurangnya jumlah peserta, seluruh fasilitas yang diminta, dan tidak adanya booking berstatus pemblokir yang tumpang tindih. Untuk booking lama `[10:00, 12:00)` dan permintaan `[11:00, 12:00)`, ruang dikeluarkan. Permintaan `[12:00, 13:00)` diperbolehkan karena batas akhir tidak termasuk.
+Filter wajib mencakup ruang berstatus aktif, kapasitas setidaknya jumlah peserta, semua fasilitas yang diminta, dan tidak adanya booking dengan status pemblokir yang bertumpang tindih. Aturan overlap memakai `start_lama < end_baru AND end_lama > start_baru`. Karena itu, booking lama 10:00–12:00 bertabrakan dengan permintaan 11:00–12:00, tetapi tidak dengan permintaan yang mulai tepat 12:00.
 
-Skor 0–100 menggabungkan kecocokan kapasitas (70%) dan fasilitas (30%). Kandidat diurutkan menurut skor menurun, kapasitas menaik, kemudian nama, dan dibatasi lima.
+Skor maksimum 100 dihitung sebagai kecocokan kapasitas berbobot 70% dan fasilitas berbobot 30%. Fasilitas yang diminta adalah filter wajib: kandidat yang tidak punya semua fasilitas akan dikeluarkan. Akibatnya komponen fasilitas bernilai konstan 30 untuk semua kandidat yang lolos, sehingga perbedaan skor dan urutan rekomendasi pada praktiknya didorong komponen kapasitas. Implementasi menghitung skor dengan `30 + 70 × (peserta / kapasitas)`, membatasi rasio kapasitas maksimum 1, lalu mengurutkan skor menurun, kapasitas menaik, dan nama. Maksimum lima ruangan dikembalikan.
+
+Parameter `activity_type` diterima oleh request, tetapi saat ini **tidak digunakan untuk filter atau ranking**. `building` dan fasilitas berfungsi sebagai filter.
 
 ## Kontrak API
 
-`POST /api/v1/ai/room-recommendations` memerlukan autentikasi session Sanctum dan throttle `ai-request`.
+`POST /api/v1/ai/room-recommendations` memerlukan sesi Sanctum dan dibatasi `throttle:ai-request`.
 
-Contoh request: `{"attendees": 20, "start_at": "2030-01-10T10:00:00+08:00", "end_at": "2030-01-10T12:00:00+08:00", "facilities": ["Projector"]}`. Waktu boleh dihilangkan berpasangan. Parameter opsional lain: `building`, `activity_type`, `facility_ids`.
+Contoh request: `{"attendees":20,"start_at":"2030-01-10T10:00:00+08:00","end_at":"2030-01-10T12:00:00+08:00","facilities":["Projector"]}`. Waktu boleh dihilangkan berpasangan. Parameter opsional lain: `building`, `activity_type`, `facility_ids`, dan `facilities`.
 
-Respons sukses berisi `data.availability_verified` dan `data.recommendations[]`. Setiap item memuat objek `room` (id, code, name, building, floor, capacity, category, image_url), `available` (true atau null), `match_score`, `matched_facilities`, `all_facilities`, dan `reason`.
+Respons memuat `data.availability_verified` dan `data.recommendations[]`. Tiap rekomendasi berisi `room` (id, code, name, building, floor, capacity, category, image_url), `available` (true atau null), `match_score`, `matched_facilities`, `all_facilities`, dan `reason`. Tanpa waktu, `available` bernilai null dan sistem tidak menyatakan bahwa slot telah diperiksa.
 
-Kesalahan: 401 tanpa sesi, 422 bila validasi gagal (termasuk fasilitas tak dikenal atau interval tak sah), dan 429 saat batas permintaan tercapai. Tanpa waktu, `available` bernilai null dan sistem tidak mengklaim ketersediaan.
+Kesalahan yang diharapkan: 401 tanpa sesi, 422 untuk validasi gagal (termasuk fasilitas tidak dikenal atau interval tidak sah), dan 429 saat batas permintaan tercapai.
+
+## Hasil uji manual di browser
+
+Hasil berikut **dilakukan pemilik proyek** menggunakan Safari dan aplikasi pengembangan lokal pada 2 Desember 2026. Ini adalah laporan pengujian manual pemilik, bukan pengujian yang saya jalankan ulang.
+
+1. Rekomendasi dasar untuk 3 Desember 2026, 10:00–12:00 WITA, 10 peserta, tanpa fasilitas wajib menghasilkan lima rekomendasi.
+2. Dengan 40 peserta, ruangan berkapasitas di bawah 40 tidak muncul. Skor kapasitas 40, 50, 60, dan 80 masing-masing 100%, 86%, 77%, dan 65%.
+3. Dengan 20 peserta dan fasilitas wajib PC Workstation serta Projector, hasilnya GN3-LAB-302 (69%) dan GN3-LAB-201 (65%).
+4. Pemilik membuat booking #1 untuk GN3-LAB-302 pada 3 Desember 2026, 10:00–12:00 WITA. Statusnya pending dan booking tampil di My Bookings.
+5. Pencarian tepat 10:00–12:00 tidak menampilkan GN3-LAB-302.
+6. Pencarian 11:00–12:00 hanya menampilkan GN3-LAB-201.
+7. Pencarian 12:00–13:00 menampilkan kedua laboratorium kembali; slot bersebelahan tidak dianggap overlap.
+8. Pencarian untuk 5000 peserta pada 12:00–13:00 tanpa fasilitas wajib menampilkan “No matching rooms” tanpa membuat halaman crash.
+
+Pemilik juga melaporkan integrasi frontend tidak lagi crash setelah A-03 diperbaiki: `rooms` diisi dari `response.data?.recommendations ?? []`. Build frontend dijalankan terpisah dan hasilnya dicatat dalam laporan tugas.
+
+## Pemisahan jenis verifikasi
+
+- **Manual browser:** delapan hasil di atas dilaporkan oleh pemilik proyek dari Safari pada aplikasi lokal.
+- **Tes otomatis:** `RoomRecommendationTest` sebelumnya lulus 13 tes dengan 62 assertion; tes tersebut memeriksa overlap, status booking, validasi waktu, fasilitas, dan bentuk respons. Hasil ini berasal dari eksekusi PHPUnit, bukan Safari.
+- **Tinjauan kode:** implementasi menggunakan filter wajib fasilitas dan rumus skor kapasitas di atas; `activity_type` diterima tetapi tidak memengaruhi query ataupun skor.
+- **Belum diverifikasi di sini:** pengujian manual di atas tidak diulang secara independen. Pengiriman email, proteksi CSRF, penggunaan ulang cookie setelah logout, konkurensi dua booking, dan verifikasi ketersediaan setelah perubahan data bukan bagian dari hasil browser ini.
 
 ## Batasan
 
-Pencarian bersifat terstruktur; sistem tidak menafsirkan kalimat bebas. `activity_type` belum mengubah ranking. Ketersediaan adalah hasil pemeriksaan saat permintaan, sehingga booking lain yang dibuat kemudian dapat mengubahnya; proses pembuatan booking tetap melakukan validasi ulang.
+Pencarian ini terstruktur dan tidak menafsirkan kalimat bebas. Skor fasilitas tidak membedakan kandidat yang lolos karena semua fasilitas yang diminta diwajibkan. Ketersediaan menggambarkan hasil pemeriksaan ketika permintaan dilakukan; proses pembuatan booking harus memeriksa ulang karena booking lain dapat dibuat setelah pencarian.
