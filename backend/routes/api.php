@@ -62,8 +62,6 @@ Route::prefix('v1')->group(function () {
         // AI Features
         Route::prefix('ai')->middleware('throttle:ai-request')->group(function () {
             Route::post('/room-recommendations', [AiController::class, 'recommendations']);
-            Route::post('/search', [AiController::class, 'search']);
-            Route::post('/assistant', [AiController::class, 'assistant']);
         });
 
         // Admin-only routes
