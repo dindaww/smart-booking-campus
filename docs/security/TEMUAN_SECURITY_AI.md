@@ -1,0 +1,77 @@
+# Temuan Security + AI — Smart Campus Room Booking
+
+Dasar: baca kode commit `127f2c7` (backend dan frontend). Review statis, **belum ada tes runtime** kecuali yang ditandai "Teruji". Jangan menaruh kredensial atau isi `.env` di file ini.
+
+Keputusan dosen: (1) AI berbasis query, tanpa LLM; (2) auth session cookie boleh berbeda dari modul asalkan bisa dijelaskan.
+
+Level: **High** = memblokir fitur inti atau celah keamanan nyata. **Medium** = perlu diperbaiki sebelum pengumpulan. **Low** = kebersihan.
+Pemilik: **AI/Sec** = bagian kita, **BE** = backend, **FE** = frontend.
+Status: `Open`, `Patch siap`, `Dilaporkan`, `Selesai`.
+
+## 1. Temuan
+
+| # | Temuan | File | Level | Pemilik | Saran perbaikan | Status |
+|---|---|---|---|---|---|---|
+| A-01 | Argumen `generateText($systemInstruction, $userPrompt)` tertukar di `search` dan `assistant`: teks user dikirim sebagai *system instruction*, instruksi asli sebagai *user*. Prompt injection jadi lebih mudah. | `backend/app/Http/Controllers/Api/V1/AiController.php` (sekitar baris 97–99 dan 210–212) | High | AI/Sec | Hapus route `search` dan `assistant` (AI berbasis query). Frontend tidak memakainya. | Selesai |
+| A-02 | Key Gemini dikirim lewat query string URL dan pesan exception di-log, sehingga key bisa bocor lewat log. | `backend/app/Services/GeminiService.php` (baris 33 dan blok `catch`) | High | AI/Sec | Hapus `GeminiService`, config Gemini, dan baris `GEMINI_*` di `.env.example` bersama A-01. | Selesai |
+| A-03 | Backend telah mengembalikan `data.recommendations[]` dengan objek `{room, match_score, matched_facilities, all_facilities, reason}`; frontend masih mengisi `rooms` dari seluruh `response.data`, sehingga bentuk respons belum tersambung. | `backend/app/Http/Controllers/Api/V1/AiController.php`; `frontend/src/pages/AIRecommendation.jsx` | High | FE | Frontend membaca `response.data?.recommendations ?? []`. | Dilaporkan |
+| A-04 | Filter fasilitas tidak bekerja: frontend mengirim `facilities` (nama), backend hanya membaca `facility_ids`. | `AiController.php::recommendations` | High | AI/Sec | Backend menerima `facilities` (nama) dan memetakannya ke ID. | Selesai |
+| A-05 | Fallback `assistant` tidak pernah jalan: `generateText` menangkap semua exception dan mengembalikan `null`, jadi balasan `null`. | `AiController.php::assistant` | Medium | AI/Sec | Hilang kalau route dihapus (A-01). | Selesai |
+| A-06 | `search` tidak memanggil `validateBookingInterval`, jadi jam di luar operasional atau masa lalu tidak ditolak. | `AiController.php::search` | Medium | AI/Sec | Hilang kalau route dihapus (A-01). | Selesai |
+| F-07 | Tidak ada error boundary di aplikasi React. Satu error render membuat seluruh layar kosong. | `frontend/src/` | Medium | FE | Tambahkan `ErrorBoundary` di level route atau `App`. | Open |
+| S-08 | Kredensial akun seeder tertulis di repo (`Admin123!`, `User123!`), padahal repo bisa diklon tanpa login. | `backend/database/seeders/DatabaseSeeder.php` | Medium | BE | Ambil password dari env, atau seed akun uji hanya di `APP_ENV=local`. Catat sebagai risiko di laporan. | Open |
+| S-09 | `EnsureUserHasRole` hanya cek role `admin`; permission yang di-seed (`rooms.manage`, `bookings.approve`, ...) tidak ditegakkan. Semua admin punya semua hak. | `backend/app/Http/Middleware/EnsureUserHasRole.php`, `routes/api.php` | Medium | BE + AI/Sec | Putuskan: permission dekoratif (dokumentasikan) atau ditegakkan lewat policy/gate. | Open |
+| S-10 | Email belum nyata: konfigurasi awal memakai mail log dan queue sync. | `backend/.env.example` | Medium | AI/Sec | SMTP placeholder, queue database, notifikasi queue dengan dispatch pasca-commit. | Selesai |
+| S-11 | Konfigurasi bawaan untuk lokal: `APP_DEBUG=true`, `SESSION_SECURE_COOKIE` tidak diset, password DB kosong. Aman untuk lokal, tidak boleh dibawa ke produksi. | `backend/.env.example` | Medium | AI/Sec | Tulis checklist konfigurasi produksi di laporan: `APP_DEBUG=false`, cookie secure, HTTPS, password kuat. | Open |
+| S-12 | README frontend berisi catatan internal (model permission, kode error, endpoint yang belum ada). Repo bisa diklon tanpa login. | `frontend/README.md` | Low | FE | Pindahkan ke dokumen privat atau ringkas. | Open |
+| S-13 | `demoAuthService.js` tidak diimpor di mana pun. Hanya aktif di mode dev dan hanya menyimpan hash, tapi tetap kode mati. | `frontend/src/services/demoAuthService.js` | Low | FE | Hapus. | Open |
+| S-14 | `.env` ikut masuk ke zip yang dibagikan antar anggota tim. Isi saat ini placeholder, tapi ini kebiasaan berisiko. | Proses tim | Low | Semua | Bagikan lewat GitHub dan `.env.example`; jangan zip `.env`. Jika pernah berisi key asli, rotasi. | Open |
+| S-16 | Berkas PHP dengan konten `text/x-php` bernama `spoof.pdf` lolos validasi unggahan booking. | `backend/app/Http/Requests/Booking/StoreBookingRequest.php`; bukti: `SecurityAuthorizationTest::test_booking_uploads_reject_large_spoofed_and_wrong_extension_files` | High | BE | Verifikasi MIME konten secara ketat dan tambahkan regression test sebelum menyimpan file. | Dilaporkan |
+| S-15 | Audit dependency menemukan advisori: 5 advisory pada `symfony/http-kernel` v8.1.11, `symfony/mailer` v8.1.10, `symfony/routing` v8.1.11; `cross-spawn` 7.0.6 berstatus Critical. | `backend/composer.lock`; `frontend/package-lock.json` | Critical | BE + FE | Perbarui dependency ke versi aman, lalu jalankan ulang audit. | Dilaporkan |
+
+## 2. Kontrol yang sudah baik (dari baca kode, belum diuji runtime)
+
+- Rate limiter: `auth-attempt` (10/menit per email+IP, 30/menit per IP) dan `ai-request` (20/menit).
+- Route admin dilindungi `auth:sanctum` + `active` + `role:admin`. Booking memakai policy (`view`, `cancel`, `viewDocuments`).
+- Booking memakai transaksi dengan lock room terlebih dahulu (`BookingLockService`) dan retry saat deadlock.
+- Dokumen persyaratan: disk privat, nama file UUID, validasi `mimes` + `mimetypes` + maks 5 MB, header `nosniff`, akses lewat policy.
+- Administrator aktif terakhir tidak bisa dinonaktifkan atau dicabut rolenya.
+- CORS dibatasi ke origin localhost dengan `supports_credentials`.
+- Logika rekomendasi AI memakai aturan overlap yang benar: `start_at < end_baru AND end_at > start_baru`, dengan status pending dan approved sebagai pemblokir.
+
+## 3. Tes yang harus dijalankan
+
+Centang dan isi hasil aktual. Pisahkan hasil tes dari hasil baca kode.
+
+| # | Tes | Hasil yang diharapkan | Hasil aktual | ✔ |
+|---|---|---|---|---|
+| T-01 | Setiap endpoint `/admin/*` tanpa login | 401 | Lulus, `SecurityAuthorizationTest::test_admin_routes_require_authentication_and_admin_role` | ☑ |
+| T-02 | Setiap endpoint `/admin/*` dengan akun user biasa | 403 | Lulus, `SecurityAuthorizationTest::test_admin_routes_require_authentication_and_admin_role` | ☑ |
+| T-03 | Setiap endpoint `/admin/*` dengan akun admin | 200 / sesuai fungsi | Lulus: tidak mendapat 401/403, `SecurityAuthorizationTest::test_admin_routes_require_authentication_and_admin_role` | ☑ |
+| T-04 | IDOR: user A membuka, membatalkan, dan mengunduh dokumen booking user B | 403 atau 404, tanpa perubahan data | Lulus, `SecurityAuthorizationTest::test_user_cannot_view_cancel_or_read_documents_for_another_users_booking` | ☑ |
+| T-05 | IDOR: user A membaca notifikasi milik user B | 403 atau 404 | Lulus, `SecurityAuthorizationTest::test_user_cannot_mark_another_users_notification_read` | ☑ |
+| T-06 | Login salah berulang (>10x/menit) | 429 | Lulus, `SecurityAuthorizationTest::test_failed_login_attempts_are_rate_limited_by_email_and_ip` | ☑ |
+| T-07 | Upload dokumen: file besar (>5 MB), file palsu (ekstensi `.pdf` tapi isi lain), nama file berisi path (`../`) | Oversize dan ekstensi salah ditolak; nama path dibersihkan menjadi `unsafe.pdf`; PHP `text/x-php` bernama `.pdf` diterima (bug BE S-16). `SecurityAuthorizationTest::test_booking_uploads_reject_large_spoofed_and_wrong_extension_files`; `...::test_accepted_uploads_use_uuid_names_and_strip_path_from_original_name` | ☐ |
+| T-08 | Dua request booking overlap bersamaan | Satu berhasil, satu 409 | | ☐ |
+| T-09 | Rekomendasi: booking 10–12, cari 11–12 | Ruangan tidak muncul | Lulus, `RoomRecommendationTest::test_room_booked_10_to_12_is_excluded_for_11_to_12_but_not_for_12_to_13` | ☑ |
+| T-10 | Rekomendasi: booking 10–12, cari 12–13 | Ruangan muncul | Lulus, `RoomRecommendationTest::test_room_booked_10_to_12_is_excluded_for_11_to_12_but_not_for_12_to_13` | ☑ |
+| T-11 | Rekomendasi: ruangan status maintenance | Tidak muncul | Lulus, `RoomRecommendationTest::test_room_too_small_or_in_maintenance_is_excluded` | ☑ |
+| T-12 | Rekomendasi tanpa token (belum login) | 401 | Lulus, `RoomRecommendationTest::test_requires_login` | ☑ |
+| T-13 | Setelah logout, cookie lama dipakai lagi | 401 | | ☐ |
+| T-14 | Request POST tanpa header XSRF | 419 | | ☐ |
+| T-15 | `npm audit` (frontend) dan `composer audit` (backend) | Catat temuan | Audit berjalan: Composer menemukan 5 advisory di 3 paket; npm menemukan 1 advisory Critical pada cross-spawn 7.0.6. | ☐ |
+| T-16 | Email: booking dibuat, disetujui, ditolak, dibatalkan | Email diterima di Mailtrap; kegagalan email tidak membatalkan booking | Lulus untuk dispatch dan kegagalan queue: `BookingEmailNotificationTest::test_booking_submission_and_admin_rejection_notify_the_right_recipients` (termasuk persetujuan), `...::test_booking_cancellation_sends_notification_once`, `...::test_notification_dispatch_failure_does_not_fail_booking_creation`. SMTP Mailtrap belum diverifikasi. | ☐ |
+
+## 4. Rencana kirim ke tim
+
+1. **Sekarang:** A-03 dan A-04 (patch siap, satu baris di frontend), dan satu pesan singkat soal S-08.
+2. **Setelah T-01 sampai T-05 selesai:** kirim tabel temuan yang sudah diperbarui.
+3. **Sebelum pengumpulan:** kirim daftar akhir dan lakukan tes ulang untuk yang sudah diperbaiki.
+
+## Catatan verifikasi
+
+- `php artisan test --filter=RoomRecommendationTest`: lulus, 13 tes / 62 assertion.
+- `php artisan test --filter=SecurityAuthorizationTest`: 9 tes, 8 lulus; satu gagal karena bug S-16 pada validasi upload milik BE.
+- `php artisan test`: 31 tes, 30 lulus, 1 gagal (S-16).
+- `composer audit`: 5 advisory pada 3 paket; `npm audit`: 1 advisory Critical pada cross-spawn 7.0.6. Rincian dicatat pada S-15.
+- Temuan lintas pemilik yang masih terbuka: S-08 (BE, kredensial seeder), S-09 (BE, permission belum ditegakkan), F-07/S-12/S-13 (FE), S-14 (proses tim). A-03 memerlukan perubahan frontend satu baris.
