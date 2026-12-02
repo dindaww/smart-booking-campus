@@ -67,7 +67,7 @@ Pemilik juga melaporkan integrasi frontend tidak lagi crash setelah A-03 diperba
 - **Manual browser:** delapan hasil di atas dilaporkan oleh pemilik proyek dari Safari pada aplikasi lokal.
 - **Tes otomatis:** `RoomRecommendationTest` sebelumnya lulus 13 tes dengan 62 assertion; tes tersebut memeriksa overlap, status booking, validasi waktu, fasilitas, dan bentuk respons. Hasil ini berasal dari eksekusi PHPUnit, bukan Safari.
 - **Tinjauan kode:** implementasi menggunakan filter wajib fasilitas dan rumus skor kapasitas di atas; `activity_type` diterima tetapi tidak memengaruhi query ataupun skor.
-- **Belum diverifikasi di sini:** pengujian manual di atas tidak diulang secara independen. Pengiriman email, proteksi CSRF, penggunaan ulang cookie setelah logout, konkurensi dua booking, dan verifikasi ketersediaan setelah perubahan data bukan bagian dari hasil browser ini.
+- **Verifikasi terpisah:** pengujian manual pemilik tidak diulang secara independen. Pembuatan booking pending memang mengubah hasil rekomendasi slot yang sama: GN3-LAB-302 hilang saat slot bertumpang tindih, lalu kedua laboratorium muncul kembali untuk slot yang mulai pukul 12:00. Konkurensi dua booking simultan belum diverifikasi. Status verifikasi CSRF dan logout dicatat pada `docs/auth-differences.md` serta laporan keamanan.
 
 ## Batasan
 
