@@ -151,10 +151,28 @@ class SecurityAuthorizationTest extends TestCase
 
         $this->post('/api/v1/bookings', $base + ['requirement_file' => UploadedFile::fake()->create('large.pdf', 6000, 'application/pdf')])
             ->assertStatus(422)->assertJsonValidationErrors('requirement_file');
-        // BUG BE (bukan bagian AI/Sec): fileinfo mengenali konten ini sebagai text/x-php,
-        // tetapi StoreBookingRequest menerima unggahan sebagai PDF. Temuan dicatat di laporan.
-        $this->post('/api/v1/bookings', $base + ['requirement_file' => UploadedFile::fake()->createWithContent('spoof.pdf', '<?php echo 1;')])
-            ->assertStatus(422)->assertJsonValidationErrors('requirement_file');
+
+        Storage::fake('local');
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'security-upload-');
+        try {
+            file_put_contents($temporaryPath, '<?php echo 1;');
+            $spoofedPdf = new UploadedFile(
+                $temporaryPath,
+                'spoof.pdf',
+                'application/pdf',
+                UPLOAD_ERR_OK,
+                true
+            );
+
+            $this->assertSame('text/x-php', $spoofedPdf->getMimeType());
+            $this->post('/api/v1/bookings', $base + ['requirement_file' => $spoofedPdf])
+                ->assertStatus(422)->assertJsonValidationErrors('requirement_file');
+        } finally {
+            if (is_file($temporaryPath)) {
+                unlink($temporaryPath);
+            }
+        }
+
         $this->post('/api/v1/bookings', $base + ['requirement_file' => UploadedFile::fake()->create('wrong.exe', 20, 'application/octet-stream')])
             ->assertStatus(422)->assertJsonValidationErrors('requirement_file');
     }

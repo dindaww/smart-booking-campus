@@ -6,7 +6,7 @@ Keputusan dosen: (1) AI berbasis query, tanpa LLM; (2) auth session cookie boleh
 
 Level: **High** = memblokir fitur inti atau celah keamanan nyata. **Medium** = perlu diperbaiki sebelum pengumpulan. **Low** = kebersihan.
 Pemilik: **AI/Sec** = bagian kita, **BE** = backend, **FE** = frontend.
-Status: `Open`, `Patch siap`, `Dilaporkan`, `Selesai`.
+Status: `Open`, `Patch siap`, `Dilaporkan`, `Selesai`, `Ditutup (false positive)`.
 
 ## 1. Temuan
 
@@ -26,7 +26,7 @@ Status: `Open`, `Patch siap`, `Dilaporkan`, `Selesai`.
 | S-12 | README frontend berisi catatan internal (model permission, kode error, endpoint yang belum ada). Repo bisa diklon tanpa login. | `frontend/README.md` | Low | FE | Pindahkan ke dokumen privat atau ringkas. | Open |
 | S-13 | `demoAuthService.js` tidak diimpor di mana pun. Hanya aktif di mode dev dan hanya menyimpan hash, tapi tetap kode mati. | `frontend/src/services/demoAuthService.js` | Low | FE | Hapus. | Open |
 | S-14 | `.env` ikut masuk ke zip yang dibagikan antar anggota tim. Isi saat ini placeholder, tapi ini kebiasaan berisiko. | Proses tim | Low | Semua | Bagikan lewat GitHub dan `.env.example`; jangan zip `.env`. Jika pernah berisi key asli, rotasi. | Open |
-| S-16 | Berkas PHP dengan konten `text/x-php` bernama `spoof.pdf` lolos validasi unggahan booking. | `backend/app/Http/Requests/Booking/StoreBookingRequest.php`; bukti: `SecurityAuthorizationTest::test_booking_uploads_reject_large_spoofed_and_wrong_extension_files` | High | BE | Verifikasi MIME konten secara ketat dan tambahkan regression test sebelum menyimpan file. | Dilaporkan |
+| S-16 | Positif palsu dari tes sebelumnya: `UploadedFile::fake()->createWithContent()` menetapkan MIME berdasarkan ekstensi `.pdf`. Berkas nyata yang terdeteksi sebagai `text/x-php` ditolak dengan 422. | `backend/tests/Feature/SecurityAuthorizationTest.php`; Laravel `Illuminate\Http\Testing\File::getMimeType()` | N/A | AI/Sec | Tidak perlu perubahan produksi; gunakan berkas nyata dengan pemeriksaan MIME konten dalam tes. | Ditutup (false positive) |
 | S-15 | Audit dependency menemukan advisori: 5 advisory pada `symfony/http-kernel` v8.1.11, `symfony/mailer` v8.1.10, `symfony/routing` v8.1.11; `cross-spawn` 7.0.6 berstatus Critical. | `backend/composer.lock`; `frontend/package-lock.json` | Critical | BE + FE | Perbarui dependency ke versi aman, lalu jalankan ulang audit. | Dilaporkan |
 
 ## 2. Kontrol yang sudah baik (dari baca kode, belum diuji runtime)
@@ -51,7 +51,7 @@ Centang dan isi hasil aktual. Pisahkan hasil tes dari hasil baca kode.
 | T-04 | IDOR: user A membuka, membatalkan, dan mengunduh dokumen booking user B | 403 atau 404, tanpa perubahan data | Lulus, `SecurityAuthorizationTest::test_user_cannot_view_cancel_or_read_documents_for_another_users_booking` | ☑ |
 | T-05 | IDOR: user A membaca notifikasi milik user B | 403 atau 404 | Lulus, `SecurityAuthorizationTest::test_user_cannot_mark_another_users_notification_read` | ☑ |
 | T-06 | Login salah berulang (>10x/menit) | 429 | Lulus, `SecurityAuthorizationTest::test_failed_login_attempts_are_rate_limited_by_email_and_ip` | ☑ |
-| T-07 | Upload dokumen: file besar (>5 MB), file palsu (ekstensi `.pdf` tapi isi lain), nama file berisi path (`../`) | Oversize dan ekstensi salah ditolak; nama path dibersihkan menjadi `unsafe.pdf`; PHP `text/x-php` bernama `.pdf` diterima (bug BE S-16). `SecurityAuthorizationTest::test_booking_uploads_reject_large_spoofed_and_wrong_extension_files`; `...::test_accepted_uploads_use_uuid_names_and_strip_path_from_original_name` | ☐ |
+| T-07 | Upload dokumen: file besar (>5 MB), file palsu (ekstensi `.pdf` tapi isi lain), nama file berisi path (`../`) | Oversize, berkas PHP dengan nama `.pdf`, dan ekstensi salah ditolak; nama path dibersihkan menjadi `unsafe.pdf`. `SecurityAuthorizationTest::test_booking_uploads_reject_large_spoofed_and_wrong_extension_files`; `...::test_accepted_uploads_use_uuid_names_and_strip_path_from_original_name` | ☑ |
 | T-08 | Dua request booking overlap bersamaan | Satu berhasil, satu 409 | | ☐ |
 | T-09 | Rekomendasi: booking 10–12, cari 11–12 | Ruangan tidak muncul | Lulus, `RoomRecommendationTest::test_room_booked_10_to_12_is_excluded_for_11_to_12_but_not_for_12_to_13` | ☑ |
 | T-10 | Rekomendasi: booking 10–12, cari 12–13 | Ruangan muncul | Lulus, `RoomRecommendationTest::test_room_booked_10_to_12_is_excluded_for_11_to_12_but_not_for_12_to_13` | ☑ |
@@ -71,7 +71,9 @@ Centang dan isi hasil aktual. Pisahkan hasil tes dari hasil baca kode.
 ## Catatan verifikasi
 
 - `php artisan test --filter=RoomRecommendationTest`: lulus, 13 tes / 62 assertion.
-- `php artisan test --filter=SecurityAuthorizationTest`: 9 tes, 8 lulus; satu gagal karena bug S-16 pada validasi upload milik BE.
-- `php artisan test`: 31 tes, 30 lulus, 1 gagal, 212 assertion (S-16).
+- `php artisan test --filter=test_booking_uploads_reject_large_spoofed_and_wrong_extension_files`: lulus, 1 tes / 10 assertion; berkas nyata terdeteksi `text/x-php` dan ditolak HTTP 422.
+- `php artisan test --filter=SecurityAuthorizationTest`: lulus, 9 tes / 104 assertion.
+- `php artisan test`: lulus, 31 tes / 218 assertion.
 - `composer audit`: 5 advisory pada 3 paket; `npm audit`: 1 advisory Critical pada cross-spawn 7.0.6. Rincian dicatat pada S-15.
+- S-16 ditutup sebagai positif palsu setelah tes dengan MIME konten nyata (`text/x-php`) ditolak HTTP 422. Sebelum menjalankan tes, konfigurasi efektif PHPUnit diverifikasi sebagai `smart_campus_booking_test`.
 - Temuan lintas pemilik yang masih terbuka: S-08 (BE, kredensial seeder), S-09 (BE, permission belum ditegakkan), F-07/S-12/S-13 (FE), S-14 (proses tim). A-03 memerlukan perubahan frontend satu baris.
