@@ -1874,6 +1874,10 @@ input[type=checkbox] {
 .auth-password-wrap > input {
   padding-right: 44px;
 }
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
 .password-toggle {
   width: 36px;
   height: 36px;

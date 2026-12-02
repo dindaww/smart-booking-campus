@@ -9,7 +9,7 @@ import { formatCampusTime, getCampusDateKey, timeToMinutes, zonedDateTimeToIso }
 
 function RoomDetail() {
   const { roomId } = useParams()
-  const { timezone, openTime, closeTime } = useBookingPolicy()
+  const { timezone, openTime, closeTime, error: policyError } = useBookingPolicy()
   const openingHour = Math.floor(timeToMinutes(openTime) / 60)
   const closingHour = Math.ceil(timeToMinutes(closeTime) / 60)
   const [scheduleDate, setScheduleDate] = useState(() => getCampusDateKey())
@@ -113,6 +113,7 @@ function RoomDetail() {
       <PageMetadata {...getRoomMetadata(room, roomId)} />
       <Link to="/rooms" className="back-link">← Back to room list</Link>
 
+      {policyError && <p className="inline-message" role="alert">{policyError}</p>}
       <section className="detail-heading">
         <div>
           <p className="eyebrow">{room.code} · {room.category?.name || 'Room'}</p>

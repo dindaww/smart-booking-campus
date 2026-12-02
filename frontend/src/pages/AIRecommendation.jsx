@@ -20,7 +20,7 @@ function loadFacilityOptions() {
 }
 
 function AIRecommendation() {
-  const { timezone } = useBookingPolicy()
+  const { timezone, error: policyError } = useBookingPolicy()
   const [facilityOptions, setFacilityOptions] = useState([])
   const [facilitiesLoading, setFacilitiesLoading] = useState(true)
   const [facilitiesError, setFacilitiesError] = useState('')
@@ -120,6 +120,7 @@ function AIRecommendation() {
         </div>
       </section>
 
+      {policyError && <p className="inline-message" role="alert">{policyError}</p>}
       <section className="recommendation-panel">
         <div className="ai-intro">
           <span aria-hidden="true">✦</span>

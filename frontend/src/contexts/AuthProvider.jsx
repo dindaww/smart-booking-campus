@@ -5,6 +5,7 @@ import { authService } from '../services/authService'
 function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [sessionError, setSessionError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -14,6 +15,7 @@ function AuthProvider({ children }) {
 
       if (active) {
         setUser(result.user)
+        setSessionError(result.error)
         setIsLoading(false)
       }
     }
@@ -30,6 +32,7 @@ function AuthProvider({ children }) {
 
     if (result.success) {
       setUser(result.user)
+      setSessionError('')
     }
 
     return result
@@ -37,7 +40,10 @@ function AuthProvider({ children }) {
 
   const register = useCallback(async (details) => {
     const result = await authService.register(details)
-    if (result.success && result.user) setUser(result.user)
+    if (result.success) {
+      setSessionError('')
+      if (result.user) setUser(result.user)
+    }
     return result
   }, [])
 
@@ -58,6 +64,7 @@ function AuthProvider({ children }) {
 
     if (result.success) {
       setUser(null)
+      setSessionError('')
     }
 
     return result
@@ -67,6 +74,7 @@ function AuthProvider({ children }) {
     () => ({
       user,
       isLoading,
+      sessionError,
       login,
       register,
       forgotPassword,
@@ -74,7 +82,7 @@ function AuthProvider({ children }) {
       logout,
       updateUser,
     }),
-    [user, isLoading, login, register, forgotPassword, resetPassword, logout, updateUser],
+    [user, isLoading, sessionError, login, register, forgotPassword, resetPassword, logout, updateUser],
   )
 
   return (

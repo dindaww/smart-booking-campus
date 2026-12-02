@@ -47,7 +47,7 @@ function App() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const { user, isLoading, login, register, forgotPassword, resetPassword, logout } = useContext(AuthContext)
+  const { user, isLoading, sessionError, login, register, forgotPassword, resetPassword, logout } = useContext(AuthContext)
 
   const [authOpen, setAuthOpen] = useState(() =>
     ['/login', '/register', '/reset-password'].includes(location.pathname),
@@ -142,6 +142,11 @@ function App() {
   return (
     <div className="app-shell">
       <PageMetadata {...getRouteMetadata(location.pathname)} />
+      {sessionError && !isLoading && (
+        <main className="content-wrap">
+          <p className="inline-message" role="alert">{sessionError}</p>
+        </main>
+      )}
       {showUserChrome && (
         <Navbar
           user={user}

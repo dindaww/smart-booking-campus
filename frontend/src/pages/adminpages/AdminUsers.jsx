@@ -4,7 +4,7 @@ import { getAdminUsers, updateAdminUserStatus } from '../../services/adminServic
 import { getApiErrorMessage } from '../../services/bookingService'
 
 const ROLE_OPTIONS = ['user', 'admin']
-const USER_STATUSES = ['pending', 'active', 'suspended']
+const USER_STATUSES = ['active', 'inactive', 'suspended']
 
 function AdminUserRow({ user, currentUserId, busy, onSaveStatus }) {
   const [status, setStatus] = useState(user.status)

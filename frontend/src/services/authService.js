@@ -138,9 +138,17 @@ export const authService = {
       const response = await api.get('/api/v1/auth/me')
       const user = extractUser(response.data)
 
-      return { success: Boolean(user), user }
-    } catch {
-      return { success: false, user: null }
+      return { success: Boolean(user), user, error: '' }
+    } catch (error) {
+      if (error.response?.status === 401) {
+        return { success: false, user: null, error: '' }
+      }
+
+      return {
+        success: false,
+        user: null,
+        error: getMessage(error, 'Could not verify your session with the server.'),
+      }
     }
   },
 

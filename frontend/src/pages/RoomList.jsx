@@ -14,7 +14,7 @@ import { timeToMinutes, zonedDateTimeToIso } from '../utils/campusTime'
 const pageSize = 3
 
 function RoomList() {
-  const { timezone, openTime, closeTime } = useBookingPolicy()
+  const { timezone, openTime, closeTime, error: policyError } = useBookingPolicy()
   const [searchParams, setSearchParams] = useSearchParams()
   const [rooms, setRooms] = useState([])
   const [categories, setCategories] = useState([])
@@ -163,6 +163,7 @@ function RoomList() {
         </div>
       </section>
 
+      {policyError && <p className="inline-message" role="alert">{policyError}</p>}
       <section className="search-panel">
         <div className="search-title">
           <div>
