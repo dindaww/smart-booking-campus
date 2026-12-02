@@ -62,6 +62,8 @@ Hasil berikut **dilakukan pemilik proyek** menggunakan Safari dan aplikasi penge
 
 Pemilik juga melaporkan integrasi frontend tidak lagi crash setelah A-03 diperbaiki: `rooms` diisi dari `response.data?.recommendations ?? []`. Build frontend dijalankan terpisah dan hasilnya dicatat dalam laporan tugas.
 
+Kondisi data lokal setelah alur email/queue pada 2 Desember 2026 menurut laporan pemilik: booking #1 `rejected` dan booking #2 `cancelled`. Keduanya tidak seharusnya memblokir rekomendasi jika daftar status pemblokir tetap `pending` dan `approved`. Status aktual database harus dicek kembali sebelum uji availability berikutnya; penulis tidak membaca atau mengubah database untuk memastikan keadaan ini.
+
 ## Pemisahan jenis verifikasi
 
 - **Manual browser:** delapan hasil di atas dilaporkan oleh pemilik proyek dari Safari pada aplikasi lokal.
