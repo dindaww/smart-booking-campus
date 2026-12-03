@@ -33,9 +33,9 @@ sequenceDiagram
 
 Filter wajib mencakup ruang berstatus aktif, kapasitas setidaknya jumlah peserta, semua fasilitas yang diminta, dan tidak adanya booking dengan status pemblokir yang bertumpang tindih. Aturan overlap memakai `start_lama < end_baru AND end_lama > start_baru`. Karena itu, booking lama 10:00–12:00 bertabrakan dengan permintaan 11:00–12:00, tetapi tidak dengan permintaan yang mulai tepat 12:00.
 
-Skor maksimum 100 dihitung sebagai kecocokan kapasitas berbobot 70% dan fasilitas berbobot 30%. Fasilitas yang diminta adalah filter wajib: kandidat yang tidak punya semua fasilitas akan dikeluarkan. Akibatnya komponen fasilitas bernilai konstan 30 untuk semua kandidat yang lolos, sehingga perbedaan skor dan urutan rekomendasi pada praktiknya didorong komponen kapasitas. Implementasi menghitung skor dengan `30 + 70 × (peserta / kapasitas)`, membatasi rasio kapasitas maksimum 1, lalu mengurutkan skor menurun, kapasitas menaik, dan nama. Maksimum lima ruangan dikembalikan.
+Skor maksimum 100 dihitung sebagai kecocokan kapasitas berbobot 70% dan fasilitas berbobot 30%. Fasilitas yang diminta adalah filter wajib: kandidat yang tidak punya semua fasilitas akan dikeluarkan. Akibatnya komponen fasilitas bernilai konstan 30 untuk semua kandidat yang lolos, sehingga perbedaan skor dan urutan rekomendasi pada praktiknya didorong komponen kapasitas. Implementasi menghitung `round(30 + 70 × min(1, peserta / kapasitas))`, lalu mengurutkan skor menurun, kapasitas menaik, dan nama. Maksimum lima ruangan dikembalikan.
 
-Parameter `activity_type` diterima oleh request, tetapi saat ini **tidak digunakan untuk filter atau ranking**. `building` dan fasilitas berfungsi sebagai filter.
+Parameter `activity_type` diterima dan divalidasi oleh request, tetapi saat ini **tidak digunakan untuk filter atau ranking**. `building` dan fasilitas berfungsi sebagai filter. Frontend belum menampilkan `match_score`; badge jumlah fasilitas bukan representasi score. Jika score, kapasitas, dan nama persis sama, tidak ada tie-breaker ID tambahan.
 
 ## Kontrak API
 
@@ -69,7 +69,11 @@ Kondisi data lokal setelah alur email/queue pada 2 Desember 2026 menurut laporan
 - **Manual browser:** delapan hasil di atas dilaporkan oleh pemilik proyek dari Safari pada aplikasi lokal.
 - **Tes otomatis:** `RoomRecommendationTest` sebelumnya lulus 13 tes dengan 62 assertion; tes tersebut memeriksa overlap, status booking, validasi waktu, fasilitas, dan bentuk respons. Hasil ini berasal dari eksekusi PHPUnit, bukan Safari.
 - **Tinjauan kode:** implementasi menggunakan filter wajib fasilitas dan rumus skor kapasitas di atas; `activity_type` diterima tetapi tidak memengaruhi query ataupun skor.
-- **Verifikasi terpisah:** pengujian manual pemilik tidak diulang secara independen. Pembuatan booking pending memang mengubah hasil rekomendasi slot yang sama: GN3-LAB-302 hilang saat slot bertumpang tindih, lalu kedua laboratorium muncul kembali untuk slot yang mulai pukul 12:00. Konkurensi dua booking simultan belum diverifikasi. Status verifikasi CSRF dan logout dicatat pada `docs/auth-differences.md` serta laporan keamanan.
+- **Verifikasi terpisah:** pengujian manual pemilik tidak diulang secara independen. Pembuatan booking pending memang mengubah hasil rekomendasi slot yang sama: GN3-LAB-302 hilang saat slot bertumpang tindih, lalu kedua laboratorium muncul kembali untuk slot yang mulai pukul 12:00. Konkurensi telah diuji secara terkontrol setelah merge; hasil dan batasan lokal MySQL/InnoDB tercatat pada [`docs/integration-testing-verification.md`](integration-testing-verification.md). Status verifikasi CSRF dan logout dicatat pada [`docs/auth-differences.md`](auth-differences.md) serta laporan keamanan.
+
+## Verifikasi AI setelah merge
+
+Pemilik melaporkan empat skenario browser setelah integrasi lulus: kapasitas/ranking, fasilitas dan navigasi ke form booking, availability dan timezone kampus, serta hasil rekomendasi kosong. Ini laporan pemilik, bukan eksekusi browser Codex. Tinjauan statis menemukan pemetaan response `data.recommendations` kompatibel dan resolusi `AIRecommendation.jsx` mempertahankan struktur room bersarang, ID fasilitas, serta konversi timezone. Hasil dan atribusi tercatat pada [`docs/integration-testing-verification.md`](integration-testing-verification.md).
 
 ## Batasan
 

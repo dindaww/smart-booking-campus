@@ -68,7 +68,7 @@ Tabel `jobs` dan `failed_jobs` sudah tersedia. Pemilik mengubah konfigurasi queu
 | Pengajuan booking #2 | Booking untuk Ruang Transit & Rapat VIP Auditorium, 3 Desember 2026 pukul 14:00–15:00 Asia/Makassar, tujuan “UAS Email Queue Testing”, berhasil dibuat dengan status `pending`. Dua job masuk queue. `BookingSubmitted` berhasil dan email “Pengajuan pemesanan diterima” masuk ke Mailtrap. |
 | Pemberitahuan administrator | Job `NewBookingForAdmin` pertama gagal dengan `UnexpectedResponseException` dan teks terkait rate limit. Booking tetap tersimpan. Pemilik menjalankan retry manual untuk UUID job gagal tersebut; percobaan ulang berhasil dan email “Pengajuan pemesanan baru” diterima. Setelahnya job pending dan failed kembali nol. Penyebab eksternal persis dan retry/backoff otomatis belum diverifikasi. |
 | Approval booking #2 | Admin menyetujui booking melalui frontend. Satu job diproses; `BookingApproved` berhasil dan email “Pemesanan disetujui” diterima. Jumlah pending dan failed kembali nol. |
-| Rejection booking #1 | Frontend PATCH mengembalikan 422 karena payload memakai `reason`, sedangkan backend meminta `rejection_reason`. Request admin langsung dengan nama field yang diwajibkan mengembalikan 200; booking #1 (UAS AI) menjadi `rejected`. Satu job `BookingRejected` berhasil; email “Pemesanan ditolak” diterima. Email tidak menampilkan alasan penolakan. Ini dicatat sebagai kemungkinan peningkatan isi email, bukan kegagalan pengiriman. Jumlah pending dan failed kembali nol. |
+| Rejection booking #1 | Frontend PATCH mengembalikan 422 karena payload memakai `reason`, sedangkan backend meminta `rejection_reason`. Request admin langsung dengan nama field yang diwajibkan mengembalikan 200; booking #1 (UAS AI) menjadi `rejected`. Satu job `BookingRejected` berhasil; email “Pemesanan ditolak” diterima. Email tidak menampilkan alasan penolakan. Pada saat itu penyebabnya belum diketahui; investigasi terkontrol setelah merge menemukan bahwa alasan memang tidak tersimpan sebelum notifikasi dibangun (S-20), terpisah dari mismatch frontend S-19. Jumlah pending dan failed kembali nol. |
 | Cancellation booking #2 | Halaman Booking Details terhambat error relasi `changedBy` (S-17). Pemilik tetap memverifikasi endpoint langsung: POST mahasiswa terautentikasi ke `/api/v1/bookings/2/cancel` mengembalikan 200. Satu job `BookingCancelled` berhasil; email “Pemesanan dibatalkan” diterima dengan rincian booking yang benar. Jumlah pending dan failed kembali nol. |
 
 Secara keseluruhan, pemilik melaporkan **enam email** diterima: satu uji SMTP dan lima jenis notifikasi booking. Booking #1 kini `rejected`, sedangkan booking #2 kini `cancelled`. Karena status tersebut tidak memegang slot menurut kebijakan rekomendasi saat ini, pertimbangkan kondisi data lokal itu saat merencanakan uji ketersediaan berikutnya; status database ini belum diperiksa ulang oleh penulis dokumen.
@@ -77,10 +77,25 @@ Secara keseluruhan, pemilik melaporkan **enam email** diterima: satu uji SMTP da
 
 - Kegagalan pengiriman `NewBookingForAdmin` terkait teks rate limit dipulihkan dengan retry manual pada UUID job tertentu. Ketahanan retry/backoff otomatis dan operasi worker terus-menerus belum dibuktikan.
 - Booking tetap berhasil tersimpan walau job email administrator gagal.
-- Email penolakan berhasil terkirim, tetapi alasan tidak tampil pada isi pesan. Kelas `BookingRejected` meneruskan nilai `booking.rejection_reason`; penyebab nilai tidak tampil belum dipastikan. Ini kandidat peningkatan, bukan bukti email gagal.
+- Email penolakan historis diterima di Mailtrap tanpa alasan. Verifikasi runtime terarah setelah merge mereproduksi kondisi ini dan memastikan `booking.rejection_reason` sudah `NULL` sebelum queue/email; jadi ini bukan sekadar enhancement template atau bukti kegagalan delivery. Rincian dan atribusi ada di bawah serta pada S-20 di [`docs/security/TEMUAN_SECURITY_AI.md`](security/TEMUAN_SECURITY_AI.md).
 - Rejection frontend masih menghasilkan 422 karena mismatch `reason`/`rejection_reason` (S-19). Cancellation frontend masih terhambat S-17; direct API cancellation berhasil menurut pengujian pemilik.
 - Email ke alamat produksi tidak diuji. Hasil Mailtrap membuktikan pengiriman ke sandbox pada konfigurasi lokal saja.
 - Kegagalan koneksi Wi-Fi ke SMTP tidak memiliki penyebab yang terkonfirmasi.
+
+## Review integrasi pasca-merge dan uji rejection reason terarah
+
+Review statis STEP 07 menemukan kelas notifikasi dan titik dispatch tidak berubah akibat merge. Kelima notifikasi booking menggunakan queued mail; dispatch dilakukan setelah transaksi booking kembali, dan exception enqueue ditangkap serta dicatat. Tidak ditemukan outbox khusus yang menjamin pemulihan jika enqueue gagal. Operasi worker terus-menerus, konfigurasi `attempts`/timeout/backoff/`retry_after`, supervisor, dan topologi produksi masih perlu diverifikasi.
+
+Pada uji runtime terkontrol Codex, database efektif diverifikasi dengan `SELECT DATABASE()` sebagai `smart_campus_booking_test` sebelum operasi tulis. Uji menggunakan identitas dan booking sintetik, mailer `array`, storage session/cache terisolasi, serta queue unik; tidak ada SMTP atau Mailtrap email yang dikirim. Metadata skema development dan test menunjukkan `bookings.rejection_reason` tersedia. Tidak ada booking nyata yang dibaca.
+
+- POST rejection langsung dengan `rejection_reason="TEST ONLY - Room maintenance verification"` berhasil HTTP 200 dan status booking berubah menjadi `rejected`.
+- Kolom database dan fresh `Booking` model sama-sama memiliki alasan `NULL`.
+- `BookingRejected` menerima model tanpa alasan. Job pada queue unik benar-benar diserialisasi dan diproses; alasan sudah hilang sebelum serialisasi, sehingga bukti ini tidak menunjukkan defect queue serialization.
+- Email yang dirender oleh array mailer menyertakan status ditolak, tetapi tidak memuat alasan sintetik tersebut.
+
+Root cause terkonfirmasi berada pada persistensi sebelum queue: closure transaksi `AdminBookingController::updateStatus` membaca `$validated['rejection_reason']` tanpa menangkap `$validated`. Nilai `$rejectionReason` yang sudah dihitung tersedia dalam closure dan merupakan perbaikan yang direkomendasikan untuk BE. Fix belum diterapkan; verification pasca-fix belum dilakukan. S-19 tetap isu FE terpisah: request frontend memakai `reason`. Karena request langsung dengan field backend yang benar juga gagal menyimpan nilainya, S-19 tidak menjelaskan hasil uji terarah ini.
+
+Hasil STEP 07 lainnya—termasuk runtime detail, status temuan, dan verifikasi yang ditunda—ada di [`docs/integration-testing-verification.md`](integration-testing-verification.md). Tidak ada SMTP/Mailtrap delivery baru pada STEP 07.
 
 ## Smoke test email setelah pembaruan dependency
 
