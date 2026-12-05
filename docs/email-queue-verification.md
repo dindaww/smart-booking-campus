@@ -88,7 +88,7 @@ Review statis STEP 07 menemukan kelas notifikasi dan titik dispatch tidak beruba
 
 Pada uji runtime terkontrol Codex, database efektif diverifikasi dengan `SELECT DATABASE()` sebagai `smart_campus_booking_test` sebelum operasi tulis. Uji menggunakan identitas dan booking sintetik, mailer `array`, storage session/cache terisolasi, serta queue unik; tidak ada SMTP atau Mailtrap email yang dikirim. Metadata skema development dan test menunjukkan `bookings.rejection_reason` tersedia. Tidak ada booking nyata yang dibaca.
 
-- POST rejection langsung dengan `rejection_reason="TEST ONLY - Room maintenance verification"` berhasil HTTP 200 dan status booking berubah menjadi `rejected`.
+- PATCH rejection langsung dengan `rejection_reason="TEST ONLY - Room maintenance verification"` berhasil HTTP 200 dan status booking berubah menjadi `rejected`.
 - Kolom database dan fresh `Booking` model sama-sama memiliki alasan `NULL`.
 - `BookingRejected` menerima model tanpa alasan. Job pada queue unik benar-benar diserialisasi dan diproses; alasan sudah hilang sebelum serialisasi, sehingga bukti ini tidak menunjukkan defect queue serialization.
 - Email yang dirender oleh array mailer menyertakan status ditolak, tetapi tidak memuat alasan sintetik tersebut.
@@ -108,3 +108,5 @@ Pemilik melaporkan smoke test lokal tambahan pada 2 Desember 2026 setelah depend
 - Smoke Mailable tunggal ini memeriksa alur SMTP/queue dasar, tetapi bukan pengganti uji integrasi lengkap semua notifikasi booking. Pengiriman ke SMTP produksi, operasi worker terus-menerus, dan retry/backoff otomatis tetap belum diverifikasi.
 
 Rincian dependency remediation, automated regression results, dan keterbatasan PHP platform tercatat di `docs/dependency-audit-verification.md`.
+
+Konsolidasi kesiapan email/queue, status S-20 yang tetap terbuka, audit dependency owner-reported, dan gerbang produksi ada di [laporan verifikasi final](final-testing-verification.md). Retest authenticated CSRF/logout lokal pada STEP 08.5 tidak mengubah hasil S-20 dan tidak menguji ulang delivery email.

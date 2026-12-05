@@ -29,10 +29,25 @@ Sebelum membuat commit merge, pemilik melaporkan ESLint frontend dan production 
 | Browser admin dan role | **Dilaporkan pemilik: PASS, 9/9**; akses halaman menurut role dan pembatasan halaman dilaporkan berhasil. |
 | Endpoint terlindungi dengan `Accept: application/json` | **Runtime terkontrol: PASS**; request tanpa autentikasi mengembalikan 401. |
 | Endpoint Sanctum CSRF cookie | **Runtime terkontrol: PASS**, HTTP 204. Atribut cookie lokal telah diperiksa sebelumnya; ini tidak membuktikan konfigurasi HTTPS produksi. |
-| CSRF terautentikasi setelah merge | **NOT TESTED**. Kontrol positif/negatif sebelumnya lulus sebelum merge, tetapi retest pasca-merge tidak dilakukan karena harness autentikasi terisolasi yang aman tidak tersedia. |
-| Logout dan replay sesi lama setelah merge | **NOT TESTED**. Sebelum merge, uji runtime terkontrol menunjukkan sesi lama ditolak setelah logout. Retest pasca-merge ditangguhkan. |
+| CSRF terautentikasi setelah merge | Pada saat STEP 07.3: **NOT TESTED**. Retest pasca-merge kemudian diselesaikan di STEP 08.5; lihat bagian berikut. |
+| Logout dan replay sesi lama setelah merge | Pada saat STEP 07.3: **NOT TESTED**. Retest pasca-merge kemudian diselesaikan di STEP 08.5; lihat bagian berikut. |
 
 Review sebelumnya mempertahankan verdict Codex **HOLD**. Pemilik menyetujui penutupan bersyarat dengan dua retest pasca-merge tersebut ditangguhkan. PHPUnit tidak membuktikan enforcement CSRF. Masalah terpisah: request tanpa header `Accept: application/json` pernah menghasilkan HTTP 500; ini merupakan hardening/backend finding, bukan bukti bahwa request JSON terlindungi gagal. Rincian bukti historis ada di [perbedaan autentikasi](auth-differences.md) dan [daftar temuan](security/TEMUAN_SECURITY_AI.md).
+
+### Retest tertunda — STEP 08.5
+
+Retest lokal terisolasi oleh Codex kemudian menyelesaikan kedua pemeriksaan yang tertunda. Aplikasi HTTP memakai `APP_ENV=local` agar middleware CSRF berjalan, loopback MySQL dengan `DB_URL` kosong, dan konfigurasi serta hasil `SELECT DATABASE()` sama-sama menunjuk ke `smart_campus_booking_test`. Session driver database memakai koneksi test yang sama; cache dan mailer array, queue sync, serta log dan document storage sementara. Identitas aktif sepenuhnya sintetik. Hanya endpoint rekomendasi AI yang digunakan untuk kontrol POST CSRF.
+
+| Kontrol | Hasil runtime |
+|---|---|
+| CSRF-01: token valid | HTTP 200 |
+| CSRF-02: tanpa token, `Sec-Fetch-Site: same-origin` | HTTP 200; sesuai pemeriksaan origin Laravel 13.44.1 |
+| CSRF-03: stateful, tanpa token dan tanpa `Sec-Fetch-Site` | HTTP 419 |
+| CSRF-04: stateful, `Sec-Fetch-Site: cross-site`, tanpa token | HTTP 419 |
+
+GET `/api/v1/auth/me` menghasilkan 200 sebelum dan sesudah kontrol CSRF, sehingga respons 419 tidak disebabkan sesi yang tidak terautentikasi. Untuk kontrol negatif, Origin yang terdaftar dipakai agar request tetap masuk ke middleware Sanctum stateful; kontrol cross-site memadukan Origin stateful tersebut dengan metadata fetch `cross-site` untuk menguji perilaku middleware, bukan untuk mensimulasikan seluruh serangan browser lintas origin.
+
+Uji logout memakai sesi database yang sama: `/auth/me` sebelum logout 200; logout dengan token valid 200; `/auth/me` sesudah logout 401; replay cookie sesi persis yang disimpan sebelum logout 401. Server lokal dihentikan; akun sintetik dan sesi yang ditandai khusus dihapus, tanpa sisa record uji. Nilai cookie, token, dan kredensial tidak dicatat. Hasil ini menyelesaikan dua retest lokal yang ditangguhkan pada STEP 07.3; tidak membuktikan konfigurasi atau keamanan produksi.
 
 ## STEP 07.4 — Workflow booking
 
@@ -120,7 +135,8 @@ Prioritas berikut adalah **usulan prioritas fungsi**, bukan rating formal severi
 | Prioritas usulan | Temuan/pekerjaan | Pemilik |
 |---|---|---|
 | Tinggi | S-17 relasi `changedBy`; S-19 payload `reason`/`rejection_reason`; S-20 alasan rejection hilang saat persistensi | BE untuk S-17/S-20; FE untuk S-19 |
-| Sedang | Mismatch riwayat status; ketahanan enqueue notifikasi; HTTP 500 tanpa header `Accept: application/json` (belum memiliki ID terpisah pada daftar temuan) | BE; pemetaan response riwayat status juga FE |
+| Sedang | Mismatch riwayat status; ketahanan enqueue notifikasi | BE; pemetaan response riwayat status juga FE |
+| Rendah | HTTP 500 tanpa header `Accept: application/json` (belum memiliki ID terpisah pada daftar temuan) | BE |
 | Rendah | Penyajian match score dan wording `activity_type` | AI/FE |
 | Rendah | Tie ranking tanpa tie-breaker ID | AI |
 | Peningkatan | Coverage konkurensi MySQL/InnoDB permanen | BE |
@@ -132,7 +148,7 @@ Pemilik menyetujui review dan rencana ownership ini. Pesan koordinasi disiapkan,
 ### Lokal
 
 - Perbaiki dan retest S-17, S-19, S-20 serta mismatch field/response riwayat status; gunakan data sintetik.
-- Ulangi authenticated CSRF dan logout/session replay setelah merge dalam environment yang aman dan terisolasi.
+- Authenticated CSRF dan logout/session replay lokal telah diuji pada STEP 08.5. Ulangi setelah perubahan kode auth/session/middleware, lalu verifikasi konfigurasi deployment secara terpisah sebelum release.
 - Setelah fix S-20, verifikasi persistence, nilai model, serialisasi queue, dan body email dengan non-delivering mailer; jangan tandai lulus sebelum runtime.
 - Jalankan regression suite final setelah perubahan BE/FE disetujui; verifikasi test DB dan mail/queue isolation sebelum test yang memodifikasi database.
 - Pertimbangkan tes konkurensi permanen dengan dua koneksi MySQL/InnoDB.
@@ -149,3 +165,4 @@ Belum ada pengujian produksi. Sebelum release, verifikasi HTTPS dan secure cooki
 - [Perbedaan autentikasi dan verifikasi sesi/CSRF](auth-differences.md)
 - [Checklist keamanan produksi](security/production-checklist.md)
 - [Audit dan remediation dependency](dependency-audit-verification.md)
+- [Konsolidasi verifikasi final dan kesiapan PR](final-testing-verification.md)

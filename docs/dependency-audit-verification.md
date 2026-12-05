@@ -49,7 +49,7 @@ Initial Codex dry runs were blocked by DNS resolution. The owner later verified 
 
 ## Post-remediation audits
 
-All four results below were reported by the owner after the updates:
+The owner previously reported the following results after the updates:
 
 | Command | Reported result |
 |---|---|
@@ -59,6 +59,19 @@ All four results below were reported by the owner after the updates:
 | `npm audit --omit=dev` | 0 vulnerabilities |
 
 These audits report known advisories for the resolved dependency metadata at that time. They do not assess application logic, configuration, deployment, unknown vulnerabilities, or every security risk.
+
+### Final owner-executed recheck for STEP 08.8
+
+The owner later reran the same four audit commands in the local macOS Terminal and reported:
+
+| Command | Owner-reported result |
+|---|---|
+| `composer audit --locked` | No security vulnerability advisories found |
+| `composer audit --locked --no-dev` | No security vulnerability advisories found |
+| `npm audit` | 0 vulnerabilities |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+
+The owner did not provide command exit codes. Earlier STEP 08.3–08.7 Codex attempts were separately blocked by local network/DNS access; those blocked attempts are not the result of this later owner-executed recheck. The owner also confirmed PHP 8.4.27, `APP_ENV=testing`, configured database `smart_campus_booking_test`, and actual `SELECT DATABASE()` equal to `smart_campus_booking_test`. These audit and database preflight results are owner-reported, not newly executed in STEP 08.8. Zero reported advisories do not establish complete application or deployment security.
 
 ## Platform compatibility
 
@@ -103,3 +116,4 @@ The isolated Mailable smoke test checks a basic SMTP/queue path. It does not rep
 - Existing open BE/FE findings remain open; see `docs/security/TEMUAN_SECURITY_AI.md`.
 - No deployment has occurred.
 - No claim is made that clean dependency audits establish complete application security.
+- See [final testing verification](final-testing-verification.md) for post-merge authenticated CSRF/logout results, final audit attribution, open findings, and release gates.
