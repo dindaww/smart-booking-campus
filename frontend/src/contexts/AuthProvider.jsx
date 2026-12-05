@@ -25,6 +25,15 @@ function AuthProvider({ children }) {
     }
   }, [])
 
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setUser((currentUser) => currentUser ? null : currentUser)
+    }
+
+    window.addEventListener('auth:session-expired', handleSessionExpired)
+    return () => window.removeEventListener('auth:session-expired', handleSessionExpired)
+  }, [])
+
   const login = useCallback(async (credentials) => {
     const result = await authService.login(credentials)
 
@@ -41,8 +50,8 @@ function AuthProvider({ children }) {
     return result
   }, [])
 
-  const forgotPassword = useCallback(async (email) => {
-    return authService.forgotPassword(email)
+  const forgotPassword = useCallback(async (email, captchaToken) => {
+    return authService.forgotPassword(email, captchaToken)
   }, [])
 
   const resetPassword = useCallback(async (details) => {

@@ -19,10 +19,12 @@ import {
   getRoomDetail,
 } from '../../services/roomService'
 import { getApiErrorMessage } from '../../services/bookingService'
+import { getSafeDocumentUrl } from '../../utils/documentUrl'
 
 const dateFormatter = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Makassar' })
 const timeFormatter = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' })
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 const formatDate = (value) => (value ? dateFormatter.format(new Date(value)) : '—')
 const formatTime = (value) => (value ? timeFormatter.format(new Date(value)) : '')
@@ -378,12 +380,13 @@ function RoomForm({ room, categories, facilities, isEdit }) {
 
   const handlePhotoChange = (event) => {
     const file = event.target.files?.[0] || null
+    event.target.value = ''
     setPhotoError('')
     setPhoto(null)
     setPhotoPreview('')
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setPhotoError('Please choose an image file (JPG, PNG, or WebP).')
+    if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+      setPhotoError('Please choose a JPEG, PNG, or WEBP image.')
     } else if (file.size > MAX_PHOTO_BYTES) {
       setPhotoError('The photo must be 4 MB or smaller.')
     } else {
@@ -745,11 +748,17 @@ function BookingDetailDialog({ booking, busy, onClose, onApprove, onReject }) {
   const rawDocuments = booking.requirement_documents ?? booking.requirement_files ?? booking.requirement_file
   const documents = (Array.isArray(rawDocuments) ? rawDocuments : rawDocuments ? [rawDocuments] : [])
     .map((document, index) => {
-      if (typeof document === 'string') return { url: document, name: `Requirement document ${index + 1}` }
+      if (typeof document === 'string') {
+        const url = getSafeDocumentUrl(document)
+        return { url, previewUrl: url, downloadUrl: url, name: `Requirement document ${index + 1}` }
+      }
+      const url = getSafeDocumentUrl(document?.url)
+        || getSafeDocumentUrl(document?.download_url)
+        || getSafeDocumentUrl(document?.preview_url)
       return {
-        url: document?.url || document?.download_url || document?.preview_url,
-        previewUrl: document?.preview_url || document?.url,
-        downloadUrl: document?.download_url || document?.url,
+        url,
+        previewUrl: getSafeDocumentUrl(document?.preview_url) || url,
+        downloadUrl: getSafeDocumentUrl(document?.download_url) || url,
         name: document?.name || document?.file_name || `Requirement document ${index + 1}`,
       }
     })
@@ -782,8 +791,8 @@ function BookingDetailDialog({ booking, busy, onClose, onApprove, onReject }) {
                 <li key={`${document.url}-${index}`}>
                   <span>{document.name}</span>
                   <div className="table-actions">
-                    <a href={document.previewUrl || document.url} target="_blank" rel="noreferrer">Preview</a>
-                    <a href={document.downloadUrl || document.url} download={document.name}>Download</a>
+                    {document.previewUrl && <a href={document.previewUrl} target="_blank" rel="noopener noreferrer">Preview</a>}
+                    {document.downloadUrl && <a href={document.downloadUrl} download={document.name}>Download</a>}
                   </div>
                 </li>
               ))}

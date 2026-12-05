@@ -7,6 +7,7 @@ import {
   getBooking,
   getApiErrorMessage,
 } from '../services/bookingService'
+import { getSafeDocumentUrl } from '../utils/documentUrl'
 
 function formatDate(value) {
   if (!value) return '—'
@@ -115,15 +116,20 @@ function BookingDetail() {
           <div>
             <small>Requirement document</small>
             <strong>
-              {(booking.requirement_documents || []).length ? booking.requirement_documents.map((document) => (
-                <span className="document-link" key={document.id}>
-                  <a className="text-link" href={document.preview_url} target="_blank" rel="noreferrer">
-                    {document.original_name || 'View document'}
-                  </a>
-                  {' · '}
-                  <a className="text-link" href={document.download_url}>Download</a>
-                </span>
-              )) : '—'}
+              {(booking.requirement_documents || []).length ? booking.requirement_documents.map((document) => {
+                const previewUrl = getSafeDocumentUrl(document.preview_url)
+                const downloadUrl = getSafeDocumentUrl(document.download_url)
+                return (
+                  <span className="document-link" key={document.id}>
+                    {previewUrl ? (
+                      <a className="text-link" href={previewUrl} target="_blank" rel="noopener noreferrer">
+                        {document.original_name || 'View document'}
+                      </a>
+                    ) : document.original_name || 'View document'}
+                    {downloadUrl && <> · <a className="text-link" href={downloadUrl}>Download</a></>}
+                  </span>
+                )
+              }) : '—'}
             </strong>
           </div>
           <div><small>Submitted</small><strong>{formatDate(booking.created_at)}</strong></div>
