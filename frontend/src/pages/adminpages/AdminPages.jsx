@@ -201,7 +201,9 @@ function AdminDashboard() {
 function RoomManagement() {
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [page, setPage] = useState(1)
   const [rooms, setRooms] = useState([])
+  const [meta, setMeta] = useState({ current_page: 1, last_page: 1, per_page: 10, total: 0 })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -210,10 +212,11 @@ function RoomManagement() {
   useEffect(() => {
     let active = true
     const timer = window.setTimeout(() => {
-      getAdminRooms({ q: keyword.trim() || undefined, status: statusFilter || undefined, per_page: 100 })
+      getAdminRooms({ q: keyword.trim() || undefined, status: statusFilter || undefined, page, per_page: 10 })
         .then((response) => {
           if (!active) return
           setRooms(response.data || [])
+          setMeta(response.meta || { current_page: page, last_page: 1, per_page: 10, total: 0 })
           setError('')
         })
         .catch((requestError) => {
@@ -226,7 +229,7 @@ function RoomManagement() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [keyword, statusFilter, reloadKey])
+  }, [keyword, statusFilter, page, reloadKey])
 
   const handleDelete = async (room) => {
     if (!window.confirm(`Delete room "${room.name}"? This cannot be undone.`)) return
@@ -235,9 +238,15 @@ function RoomManagement() {
       await deleteRoom(room.id)
       setMessage(`Room "${room.name}" was deleted.`)
       setLoading(true)
-      setReloadKey((current) => current + 1)
+      if (rooms.length === 1 && page > 1) {
+        setPage((current) => current - 1)
+      } else {
+        setReloadKey((current) => current + 1)
+      }
     } catch (requestError) {
-      setMessage(getApiErrorMessage(requestError, 'Could not delete this room.'))
+      setMessage(requestError?.response?.status === 409
+        ? 'This room cannot be deleted because it still has active or pending bookings.'
+        : getApiErrorMessage(requestError, 'Could not delete this room.'))
     }
   }
 
@@ -256,13 +265,13 @@ function RoomManagement() {
         <div className="admin-filter-row">
           <input
             value={keyword}
-            onChange={(event) => { setKeyword(event.target.value); setLoading(true) }}
+            onChange={(event) => { setKeyword(event.target.value); setPage(1); setLoading(true) }}
             placeholder="Search by name, code, or building..."
             aria-label="Search rooms"
           />
           <select
             value={statusFilter}
-            onChange={(event) => { setStatusFilter(event.target.value); setLoading(true) }}
+            onChange={(event) => { setStatusFilter(event.target.value); setPage(1); setLoading(true) }}
             aria-label="Filter by status"
           >
             <option value="">All statuses</option>
@@ -321,6 +330,13 @@ function RoomManagement() {
               </tbody>
             </table>
           </div>
+        )}
+        {!loading && !error && meta.last_page > 1 && (
+          <nav className="pagination" aria-label="Room pages">
+            <button className="button button-outline" type="button" disabled={meta.current_page <= 1} onClick={() => { setPage((current) => current - 1); setLoading(true) }}>← Previous</button>
+            <span>Page <strong>{meta.current_page}</strong> of {meta.last_page} · {meta.per_page} per page</span>
+            <button className="button button-outline" type="button" disabled={meta.current_page >= meta.last_page} onClick={() => { setPage((current) => Math.min(meta.last_page, current + 1)); setLoading(true) }}>Next →</button>
+          </nav>
         )}
         {message && <p className="inline-message admin-inline" role="status">{message}</p>}
       </section>
@@ -994,7 +1010,7 @@ function BookingManagement() {
           booking={rejecting}
           busy={busyId === rejecting.id}
           onCancel={() => setRejecting(null)}
-          onConfirm={(reason) => decide(rejecting, { status: 'rejected', reason })}
+          onConfirm={(rejection_reason) => decide(rejecting, { status: 'rejected', rejection_reason })}
         />
       )}
       {selectedBooking && (

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { getBookings, getApiErrorMessage } from '../services/bookingService'
 
 const bookingStatuses = [
-  { label: 'All statuses', value: '' },
+  { label: 'All status', value: '' },
   { label: 'Pending', value: 'pending' },
   { label: 'Approved', value: 'approved' },
   { label: 'Rejected', value: 'rejected' },

@@ -87,7 +87,7 @@ function AIRecommendation() {
         activity_type: activity.trim() || undefined,
       })
       // Preserve the backend's ordered recommendation items, including each nested room.
-      const rooms = response.data?.recommendations ?? []
+      const rooms = response?.recommendations ?? []
       setResult({
         rooms,
         criteria: { date, startTime, endTime, attendees: Number(attendees), facilities: selectedFacilities },

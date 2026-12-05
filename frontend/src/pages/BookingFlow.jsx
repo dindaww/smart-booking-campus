@@ -172,7 +172,14 @@ function BookingFlow({ confirmation = false }) {
     let active = true
     getBooking(bookingId)
       .then((result) => { if (active) { setConfirmationBooking(result); setConfirmationError('') } })
-      .catch(() => { if (active) setConfirmationError('Could not load this saved booking. You can find it in your booking history.') })
+      .catch((requestError) => {
+        if (active) {
+          setConfirmationError(getApiErrorMessage(
+            requestError,
+            'Could not load this saved booking. You can find it in your booking history.',
+          ))
+        }
+      })
       .finally(() => { if (active) setConfirmationLoadedId(bookingId) })
     return () => { active = false }
   }, [confirmation, confirmationBooking, bookingId])

@@ -145,15 +145,15 @@ function BookingDetail() {
           </button>
         )}
 
-        {Array.isArray(booking.status_history) && booking.status_history.length > 0 && (
+        {Array.isArray(booking.status_histories) && booking.status_histories.length > 0 && (
           <section className="section-block">
             <h2>Booking status history</h2>
             <div className="booking-list">
-              {booking.status_history.map((item, index) => (
+              {booking.status_histories.map((item, index) => (
                 <article className="booking-row" key={`${item.created_at}-${index}`}>
                   <div>
                     <strong>{item.to_status?.charAt(0).toUpperCase() + item.to_status?.slice(1)}</strong>
-                    <small>{item.note || 'Status updated'} · {item.actor || 'System'} · {formatDate(item.created_at)}</small>
+                    <small>{item.note || 'Status updated'} · System · {formatDate(item.created_at)}</small>
                   </div>
                 </article>
               ))}
