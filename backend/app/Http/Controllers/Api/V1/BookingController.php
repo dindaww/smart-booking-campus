@@ -11,6 +11,9 @@ use App\Models\BookingStatusHistory;
 use App\Models\Notification;
 use App\Models\Room;
 use App\Models\User;
+use App\Notifications\BookingCancelled;
+use App\Notifications\BookingSubmitted;
+use App\Notifications\NewBookingForAdmin;
 use App\Services\BookingLockService;
 use App\Services\BookingPolicyService;
 use Carbon\CarbonImmutable;
@@ -20,6 +23,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -186,6 +191,15 @@ class BookingController extends Controller
             throw $e;
         }
 
+        // Email dijadwalkan setelah transaksi booking berhasil commit.
+        try {
+            $booking->user->notify(new BookingSubmitted($booking, $this->policyService->getTimezone()));
+            $admins = User::where('status', 'active')->whereHas('roles', fn ($q) => $q->where('name', 'admin'))->get();
+            NotificationFacade::send($admins, new NewBookingForAdmin($booking, $this->policyService->getTimezone()));
+        } catch (Throwable) {
+            Log::warning('Booking notification dispatch failed.');
+        }
+
         return response()->json([
             'data' => $this->formatBooking($booking),
             'meta' => [
@@ -265,6 +279,12 @@ class BookingController extends Controller
                 ]);
             }
         );
+
+        try {
+            $updatedBooking->user->notify(new BookingCancelled($updatedBooking, $this->policyService->getTimezone()));
+        } catch (Throwable) {
+            Log::warning('Booking notification dispatch failed.');
+        }
 
         return response()->json([
             'data' => $this->formatBooking($updatedBooking),

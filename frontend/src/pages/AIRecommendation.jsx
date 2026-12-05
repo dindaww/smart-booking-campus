@@ -86,16 +86,8 @@ function AIRecommendation() {
         end_at: endAt.toISOString(),
         activity_type: activity.trim() || undefined,
       })
-      // Backend: data.recommendations = daftar ruangan. Fasilitas yang cocok dihitung dari pilihan pengguna.
-      const rooms = (response.data?.recommendations || []).map((room) => {
-        const names = (room.facilities || []).map((facility) => facility.name)
-        return {
-          room,
-          available: room.available,
-          all_facilities: names,
-          matched_facilities: names.filter((name) => selectedFacilities.includes(name)),
-        }
-      })
+      // Preserve the backend's ordered recommendation items, including each nested room.
+      const rooms = response.data?.recommendations ?? []
       setResult({
         rooms,
         criteria: { date, startTime, endTime, attendees: Number(attendees), facilities: selectedFacilities },
