@@ -18,6 +18,14 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    'turnstile' => [
+        'secret' => env('TURNSTILE_SECRET_KEY'),
+        'hostnames' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('TURNSTILE_EXPECTED_HOSTNAMES', ''))
+        ))),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

@@ -2,6 +2,13 @@
 
 Catatan perubahan backend dan kontrak API. Tambahkan entri baru pada bagian teratas setiap kali ada perubahan berikutnya.
 
+## 2026-12-07 — Cloudflare Turnstile
+
+- Menambahkan verifikasi server-side Cloudflare Siteverify wajib pada login, registrasi, dan forgot password; validasi memeriksa token, action yang diharapkan, dan hostname jika allowlist dikonfigurasi.
+- Backend fail-closed saat secret tidak tersedia atau Siteverify gagal dihubungi. Error API: `CAPTCHA_FAILED` (HTTP 422) dan `CAPTCHA_UNAVAILABLE` (HTTP 503).
+- Menambahkan konfigurasi `TURNSTILE_SECRET_KEY` dan opsional `TURNSTILE_EXPECTED_HOSTNAMES`; secret hanya dipasang pada `.env` lokal dan tidak masuk commit.
+- Menambahkan test untuk token kosong/gagal, action, request Siteverify, secret yang hilang, dan gangguan koneksi; mendokumentasikan setup backend.
+
 ## 2026-12-07
 
 - Cleanup: samakan kolom aktor pada log pembuatan booking dan gunakan tanda hubung biasa pada rentang waktu email.

@@ -24,28 +24,29 @@ No backend files were changed. Until server-side Siteverify validation is added,
 
 ## 4. Files changed or added
 
+The following files were added or updated during the initial frontend-preparation work:
+
 - `frontend/.env.example`
 - `frontend/src/App.css`
 - `frontend/src/components/AuthModal.jsx`
 - `frontend/src/components/TurnstileWidget.jsx` (new)
 - `frontend/src/contexts/AuthProvider.jsx`
 - `frontend/src/services/authService.js`
-- `docs/CAPTCHA_BACKEND_HANDOVER.md` (new)
 - `docs/CAPTCHA_FRONTEND_PREPARATION_REPORT.md` (new)
 
-No backend source, route, middleware, or configuration was modified. No package/dependency was added.
+Backend verification and handover documentation were added afterward; see [CAPTCHA_BACKEND_HANDOVER.md](CAPTCHA_BACKEND_HANDOVER.md) and `CHANGELOG_LAPORAN.md`.
 
 ## 5. Environment variables
 
-- Frontend: `VITE_TURNSTILE_SITE_KEY` — public Cloudflare site key. Supply a development/test key locally and a production site key in the frontend deployment environment.
-- Backend: `TURNSTILE_SECRET_KEY` — required secret, to be configured only by the backend owner in backend environment/secret storage. It must never use a `VITE_` prefix.
-- Optional backend hardening: `TURNSTILE_EXPECTED_HOSTNAME` for hostname validation.
+- Frontend: `VITE_TURNSTILE_SITE_KEY` — public Cloudflare site key, configured in the local frontend environment and required in the frontend deployment environment.
+- Backend: `TURNSTILE_SECRET_KEY` — secret configured only in backend environment/secret storage. It must never use a `VITE_` prefix.
+- Optional backend hardening: `TURNSTILE_EXPECTED_HOSTNAMES` for an exact comma-separated hostname allowlist.
 
-The current workspace does not contain a site key value. With the value unset, the form intentionally remains unable to submit because no token can be obtained.
+The public site key is configured in this local workspace from `frontend/.env.example`. Production deployment still needs the matching public site key and secret configured in the respective frontend and backend environments.
 
-## 6. Backend work still required
+## 6. Backend implementation and deployment
 
-The backend owner must add required `captcha_token` validation and fail-closed Siteverify verification to Login, Register, and Forgot Password; configure `TURNSTILE_SECRET_KEY`; optionally enforce expected hostname and action; and return the documented `CAPTCHA_FAILED`/`CAPTCHA_UNAVAILABLE` error shape. See [CAPTCHA_BACKEND_HANDOVER.md](CAPTCHA_BACKEND_HANDOVER.md) for details and a test plan.
+Backend verification has now been implemented on branch `fix/backend-security-and-api-contracts`: Login, Register, and Forgot Password require `captcha_token` and use fail-closed Siteverify validation with expected-action checks. Optional hostname allowlisting is available through `TURNSTILE_EXPECTED_HOSTNAMES`. See [CAPTCHA_BACKEND_HANDOVER.md](CAPTCHA_BACKEND_HANDOVER.md) for configuration and API errors. Deployment still needs the paired site/secret keys and allowed hostname configured in Cloudflare and the runtime environments.
 
 ## 7. Validation
 
@@ -53,4 +54,4 @@ The backend owner must add required `captcha_token` validation and fail-closed S
 - `npm run build` — passed.
 - Frontend source search found no Turnstile secret variable/value. Only the public `VITE_TURNSTILE_SITE_KEY` name and `captcha_token` request field are present.
 - Payload compatibility was checked statically: existing auth properties and CSRF/Sanctum/Axios behavior are retained; `captcha_token` is an additive property.
-- Backend runtime verification and browser challenge testing were not possible because the backend does not yet verify CAPTCHA and no site key is configured. End-to-end CAPTCHA success is therefore **not confirmed**.
+- Backend feature tests use a fake Siteverify service; live Cloudflare verification and browser challenge testing require real paired keys and an allowed hostname, so end-to-end success against Cloudflare is not confirmed by these tests.

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -131,11 +132,26 @@ class SecurityAuthorizationTest extends TestCase
         $email = 'throttle-test@example.test';
         RateLimiter::clear(strtolower($email).'|127.0.0.1');
         RateLimiter::clear('127.0.0.1');
+        Http::fake([
+            'challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response([
+                'success' => true,
+                'action' => 'login',
+                'hostname' => 'localhost',
+            ]),
+        ]);
 
         for ($attempt = 1; $attempt <= 10; $attempt++) {
-            $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => 'incorrect'])->assertUnauthorized();
+            $this->postJson('/api/v1/auth/login', [
+                'email' => $email,
+                'password' => 'incorrect',
+                'captcha_token' => 'valid-test-token',
+            ])->assertUnauthorized();
         }
-        $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => 'incorrect'])->assertTooManyRequests();
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $email,
+            'password' => 'incorrect',
+            'captcha_token' => 'valid-test-token',
+        ])->assertTooManyRequests();
     }
 
     public function test_booking_uploads_reject_large_spoofed_and_wrong_extension_files(): void
