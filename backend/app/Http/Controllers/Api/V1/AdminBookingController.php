@@ -17,8 +17,10 @@ use App\Services\BookingPolicyService;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminBookingController extends Controller
@@ -45,7 +47,9 @@ class AdminBookingController extends Controller
             'documents',
         ]);
 
-        if ($request->filled('q')) {$term = trim((string) $request->input('q'));$query->where(function ($q) use ($term) {
+        if ($request->filled('q')) {
+            $term = trim((string) $request->input('q'));
+            $query->where(function ($q) use ($term) {
                 $q->where('public_ref', 'like', "\%{$term}%")
                     ->orWhereHas('user', function ($uq) use ($term) {
                         $uq->where('name', 'like', "\%{$term}%")
@@ -54,24 +58,27 @@ class AdminBookingController extends Controller
             });
         }
 
-        $status = (string)$request->input('status', '');
-        if ($status !== '' &&$status !== 'all') {
-            $query->where('status',$status);
+        $status = (string) $request->input('status', '');
+        if ($status !== '' && $status !== 'all') {
+            $query->where('status', $status);
         }
 
         if ($request->filled('room_id')) {
-            $query->where('room_id', (int)$request->input('room_id'));
+            $query->where('room_id', (int) $request->input('room_id'));
         }
 
-        if ($request->filled('from')) {$fromUtc = $this->policyService->parseFilterBoundaryToUtc((string)$request->input('from'), false);
-            $query->where('end_at', '>',$fromUtc);
+        if ($request->filled('from')) {
+            $fromUtc = $this->policyService->parseFilterBoundaryToUtc((string) $request->input('from'), false);
+            $query->where('end_at', '>', $fromUtc);
         }
 
-        if ($request->filled('to')) {$toUtc = $this->policyService->parseFilterBoundaryToUtc((string)$request->input('to'), true);
-            $query->where('start_at', '<=',$toUtc);
+        if ($request->filled('to')) {
+            $toUtc = $this->policyService->parseFilterBoundaryToUtc((string) $request->input('to'), true);
+            $query->where('start_at', '<=', $toUtc);
         }
 
-        $perPage = min(max((int) $request->input('per_page', 10), 1), 100);$paginator = $query->orderByDesc('created_at')->paginate($perPage);
+        $perPage = min(max((int) $request->input('per_page', 10), 1), 100);
+        $paginator = $query->orderByDesc('created_at')->paginate($perPage);
 
         return response()->json([
             'data' => collect($paginator->items())
@@ -90,12 +97,12 @@ class AdminBookingController extends Controller
      * PATCH /api/v1/admin/bookings/{booking}/status
      * Mengunci Room TERLEBIH DAHULU baru Booking agar identik dengan BookingController::store (bebas deadlock).
      */
-    public function updateStatus(UpdateBookingStatusRequest $request, Booking$booking): JsonResponse
+    public function updateStatus(UpdateBookingStatusRequest $request, Booking $booking): JsonResponse
     {
-        $validated =$request->validated();
-        $admin =$request->user();
-        $newStatus = (string)$validated['status'];
-        $rejectionReason =$newStatus === 'rejected'
+        $validated = $request->validated();
+        $admin = $request->user();
+        $newStatus = (string) $validated['status'];
+        $rejectionReason = $newStatus === 'rejected'
             ? trim((string) ($validated['rejection_reason'] ?? ''))
             : null;
 
@@ -103,7 +110,7 @@ class AdminBookingController extends Controller
         $roomId = (int) Booking::whereKey($booking->id)->value('room_id');
 
         $updatedBooking = $this->lockService->executeRoomScopedMutation($roomId,
-            function (Room $room) use ($booking,$admin, $newStatus,$rejectionReason): Booking {
+            function (Room $room) use ($booking, $admin, $newStatus, $rejectionReason): Booking {
                 $lockedBooking = Booking::whereKey($booking->id)
                     ->lockForUpdate()
                     ->firstOrFail();
@@ -124,7 +131,7 @@ class AdminBookingController extends Controller
                     }
 
                     $hasConflict = $this->lockService->hasOverlappingBooking($room->id,
-                        $lockedBooking->start_at,$lockedBooking->end_at,
+                        $lockedBooking->start_at, $lockedBooking->end_at,
                         ['approved'],
                         $lockedBooking->id
                     );
@@ -138,31 +145,26 @@ class AdminBookingController extends Controller
                 }
 
                 $updatePayload = ['status' => $newStatus];
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'approved_by')) {
-                        $updatePayload['approved_by'] = \Illuminate\Support\Facades\Auth::id();
-                    } elseif (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'decided_by')) {
-                        $updatePayload['decided_by'] = \Illuminate\Support\Facades\Auth::id();
-                    }
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'approved_at')) { $updatePayload['approved_at'] = now(); } elseif (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'decided_at')) {
-                        $updatePayload['decided_at'] = now();
-                    }
-                    if ($newStatus === 'rejected') {
-                        $reason = $validated['rejection_reason'] ?? null;
-                        if (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'rejection_reason')) {
-                            $updatePayload['rejection_reason'] = $reason;
-                        } elseif (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'reject_reason')) {
-                            $updatePayload['reject_reason'] = $reason;
-                        } elseif (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'admin_note')) {
-                            $updatePayload['admin_note'] = $reason;
-                        }
-                    }
-                    $lockedBooking->update($updatePayload);
+                if (Schema::hasColumn('bookings', 'approved_by')) {
+                    $updatePayload['approved_by'] = Auth::id();
+                } elseif (Schema::hasColumn('bookings', 'decided_by')) {
+                    $updatePayload['decided_by'] = Auth::id();
+                }
+                if (Schema::hasColumn('bookings', 'approved_at')) {
+                    $updatePayload['approved_at'] = now();
+                } elseif (Schema::hasColumn('bookings', 'decided_at')) {
+                    $updatePayload['decided_at'] = now();
+                }
+                if ($newStatus === 'rejected') {
+                    $updatePayload['rejection_reason'] = $rejectionReason;
+                }
+                $lockedBooking->update($updatePayload);
 
                 BookingStatusHistory::create([
                     'booking_id' => $lockedBooking->id,
                     'from_status' => 'pending',
                     'to_status' => $newStatus,
-                    'changed_by' => $admin->id,
+                    'actor_id' => $admin->id,
                     'note' => $newStatus === 'approved'
                         ? 'Disetujui oleh administrator.'
                         : "Ditolak oleh administrator: {$rejectionReason}",
@@ -190,6 +192,7 @@ class AdminBookingController extends Controller
                         'booking_id' => $lockedBooking->id,
                         'public_ref' => $lockedBooking->public_ref,
                         'status' => $newStatus,
+                        'rejection_reason' => $rejectionReason,
                     ],
                 ]);
 
@@ -222,9 +225,9 @@ class AdminBookingController extends Controller
 
     public function documents(Booking $booking): JsonResponse
     {
-        $documents =$booking->documents()
+        $documents = $booking->documents()
             ->get()
-            ->map(fn (BookingDocument $doc) =>$doc->toApiArray(true))
+            ->map(fn (BookingDocument $doc) => $doc->toApiArray(true))
             ->values();
 
         return response()->json([
@@ -232,9 +235,9 @@ class AdminBookingController extends Controller
         ]);
     }
 
-    public function previewDocument(Booking $booking, BookingDocument$document): StreamedResponse
+    public function previewDocument(Booking $booking, BookingDocument $document): StreamedResponse
     {
-        if ((int) $document->booking_id !== (int)$booking->id) {
+        if ((int) $document->booking_id !== (int) $booking->id) {
             abort(404, 'Dokumen tidak terkait dengan pemesanan ini.');
         }
 
@@ -244,16 +247,16 @@ class AdminBookingController extends Controller
             abort(404, 'Berkas dokumen tidak ditemukan.');
         }
 
-        return $disk->response($document->storage_path,$document->original_name, [
+        return $disk->response($document->storage_path, $document->original_name, [
             'Content-Type' => $document->mime_type,
-            'Content-Disposition' => 'inline; filename="' . addslashes($document->original_name) . '"',
+            'Content-Disposition' => 'inline; filename="'.addslashes($document->original_name).'"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
-    public function downloadDocument(Booking $booking, BookingDocument$document): StreamedResponse
+    public function downloadDocument(Booking $booking, BookingDocument $document): StreamedResponse
     {
-        if ((int) $document->booking_id !== (int)$booking->id) {
+        if ((int) $document->booking_id !== (int) $booking->id) {
             abort(404, 'Dokumen tidak terkait dengan pemesanan ini.');
         }
 
@@ -263,7 +266,7 @@ class AdminBookingController extends Controller
             abort(404, 'Berkas dokumen tidak ditemukan.');
         }
 
-        return $disk->download($document->storage_path,$document->original_name, [
+        return $disk->download($document->storage_path, $document->original_name, [
             'Content-Type' => $document->mime_type,
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -271,8 +274,8 @@ class AdminBookingController extends Controller
 
     private function formatAdminBooking(Booking $booking): array
     {
-        $documents =$booking->relationLoaded('documents')
-            ? $booking->documents->map(fn (BookingDocument $doc) =>$doc->toApiArray(true))->values()->all()
+        $documents = $booking->relationLoaded('documents')
+            ? $booking->documents->map(fn (BookingDocument $doc) => $doc->toApiArray(true))->values()->all()
             : [];
 
         return [
@@ -290,14 +293,14 @@ class AdminBookingController extends Controller
             'decided_by' => $booking->approved_by ?? $booking->decided_by,
             'decided_at' => ($booking->approved_at ?? $booking->decided_at)?->utc()->toISOString(),
             'created_at' => $booking->created_at?->utc()->toISOString(),
-            'user' => $booking->relationLoaded('user') &&$booking->user ? [
+            'user' => $booking->relationLoaded('user') && $booking->user ? [
                 'id' => $booking->user->id,
                 'name' => $booking->user->name,
                 'email' => $booking->user->email,
                 'campus_id' => $booking->user->campus_id,
                 'department' => $booking->user->department ?? null,
             ] : null,
-            'room' => $booking->relationLoaded('room') &&$booking->room ? [
+            'room' => $booking->relationLoaded('room') && $booking->room ? [
                 'id' => $booking->room->id,
                 'code' => $booking->room->code,
                 'name' => $booking->room->name,

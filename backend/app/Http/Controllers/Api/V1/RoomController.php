@@ -14,7 +14,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Throwable;
 
 class RoomController extends Controller
@@ -252,8 +251,8 @@ class RoomController extends Controller
     public function store(StoreRoomRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $facilityIds = $validated['facility_ids'] ?? [];
-        unset($validated['facility_ids']);
+        $facilityIds = $validated['facilities'] ?? $validated['facility_ids'] ?? [];
+        unset($validated['facilities'], $validated['facility_ids']);
 
         $room = DB::transaction(function () use ($validated, $facilityIds, $request) {
             $room = Room::create($validated);
@@ -282,9 +281,9 @@ class RoomController extends Controller
     public function update(UpdateRoomRequest $request, Room $room): JsonResponse
     {
         $validated = $request->validated();
-        $hasFacilities = array_key_exists('facility_ids', $validated);
-        $facilityIds = $validated['facility_ids'] ?? [];
-        unset($validated['facility_ids']);
+        $hasFacilities = array_key_exists('facilities', $validated) || array_key_exists('facility_ids', $validated);
+        $facilityIds = $validated['facilities'] ?? $validated['facility_ids'] ?? [];
+        unset($validated['facilities'], $validated['facility_ids']);
 
         $room = DB::transaction(function () use ($room, $validated, $hasFacilities, $facilityIds, $request) {
             $room->update($validated);
@@ -313,8 +312,13 @@ class RoomController extends Controller
     public function destroy(Request $request, Room $room): JsonResponse
     {
         $hasActiveBookings = $room->bookings()
-            ->whereIn('status', ['pending', 'approved'])
-            ->where('end_at', '>', now())
+            ->where(function ($query) {
+                $query->where('status', 'pending')
+                    ->orWhere(function ($approvedBookings) {
+                        $approvedBookings->where('status', 'approved')
+                            ->where('end_at', '>', now());
+                    });
+            })
             ->exists();
 
         if ($hasActiveBookings) {
@@ -323,8 +327,6 @@ class RoomController extends Controller
                 'code' => 'ROOM_HAS_ACTIVE_BOOKINGS',
             ], 409);
         }
-
-        $oldImage = $room->image_path;
 
         DB::transaction(function () use ($room, $request) {
             ActivityLog::create([
@@ -338,10 +340,6 @@ class RoomController extends Controller
             $room->delete();
         });
 
-        if ($oldImage && Storage::disk('public')->exists($oldImage)) {
-            Storage::disk('public')->delete($oldImage);
-        }
-
         return response()->json([
             'meta' => ['message' => 'Ruangan berhasil dihapus.'],
         ]);
@@ -353,22 +351,19 @@ class RoomController extends Controller
             'photo' => [
                 'required',
                 'file',
-                'mimes:jpg,jpeg,png,webp',
+                'image',
+                'mimes:jpeg,jpg,png,webp',
                 'mimetypes:image/jpeg,image/png,image/webp',
-                'dimensions:min_width=100,min_height=100,max_width=6000,max_height=6000',
-                'max:4096',
+                'dimensions:min_width=100,min_height=100,max_width=4000,max_height=4000',
+                'max:5120',
             ],
         ]);
 
         $file = $request->file('photo');
-        $extension = match ($file->getMimeType()) {
-            'image/png' => 'png',
-            'image/webp' => 'webp',
-            default => 'jpg',
-        };
-
-        $filename = Str::uuid() . '.' . $extension;
-        $newPath = Storage::disk('public')->putFileAs('rooms', $file, $filename);
+        $newPath = $file->storePublicly('rooms', 'public');
+        if (! is_string($newPath)) {
+            abort(500, 'Foto ruangan gagal disimpan.');
+        }
 
         $oldPath = $room->image_path;
 

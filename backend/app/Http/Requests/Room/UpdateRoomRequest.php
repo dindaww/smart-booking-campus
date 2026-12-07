@@ -27,6 +27,8 @@ class UpdateRoomRequest extends FormRequest
             'status' => ['sometimes', 'in:active,maintenance,inactive'],
             'facilities' => ['sometimes', 'array'],
             'facilities.*' => ['integer', 'exists:facilities,id'],
+            'facility_ids' => ['sometimes', 'array'],
+            'facility_ids.*' => ['integer', 'exists:facilities,id'],
         ];
     }
 }

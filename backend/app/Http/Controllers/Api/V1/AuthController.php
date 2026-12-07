@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
@@ -27,7 +28,7 @@ class AuthController extends Controller
             'email' => $user->email,
             'campus_id' => $user->campus_id,
             'status' => $user->status,
-            'avatar_url' => $user->avatar_path ? asset('storage/' . $user->avatar_path) : null,
+            'avatar_url' => $user->avatar_path ? Storage::disk('public')->url($user->avatar_path) : null,
             'roles' => $user->roles->pluck('name')->values(),
             'created_at' => $user->created_at?->toISOString(),
         ];
@@ -87,7 +88,7 @@ class AuthController extends Controller
             $request->session()->regenerateToken();
 
             return response()->json([
-                'message' => 'Your account is currently ' . $user->status . '.',
+                'message' => 'Your account is currently '.$user->status.'.',
                 'code' => 'ACCOUNT_INACTIVE',
             ], 403);
         }

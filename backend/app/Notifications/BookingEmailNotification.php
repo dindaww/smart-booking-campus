@@ -28,7 +28,7 @@ abstract class BookingEmailNotification extends Notification implements \Illumin
             ->subject($subject)
             ->greeting('Halo '.($booking->user?->name ?? 'pengguna'))
             ->line('Ruangan: '.($booking->room?->name ?? '-'))
-            ->line("Tanggal dan waktu: {$start}–{$end} ({$this->timezone})")
+            ->line("Tanggal dan waktu: {$start} - {$end} ({$this->timezone})")
             ->line('Status: '.$status);
 
         if ($reason) {
