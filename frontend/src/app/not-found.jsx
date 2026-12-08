@@ -1,4 +1,4 @@
-export default function NotFound() { 
+export default function NotFound() {
     return <main className="content-wrap">
         <section className="empty-panel">
             <p className="eyebrow">404</p>
@@ -6,5 +6,5 @@ export default function NotFound() {
             <p className="muted">This page could not be found.</p>
             <a className="button button-primary" href="/">Return home</a>
             </section>
-            </main> 
+            </main>
         }
