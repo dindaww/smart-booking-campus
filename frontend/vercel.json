@@ -1,12 +1,8 @@
 {
   "rewrites": [
-    {
-      "source": "/(api|sanctum|storage)/(.*)",
-      "destination": "https://smart-booking-campus-production.up.railway.app/"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+    { "source": "/api/:path*", "destination": "https://smart-booking-campus-production.up.railway.app" },
+    { "source": "/sanctum/:path*", "destination": "https://smart-booking-campus-production.up.railway.app" },
+    { "source": "/storage/:path*", "destination": "https://smart-booking-campus-production.up.railway.app" },
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
