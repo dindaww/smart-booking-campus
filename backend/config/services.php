@@ -14,13 +14,16 @@ return [
     |
     */
 
-    'gemini' => [
-        'api_key' => env('GEMINI_API_KEY'),
-        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
-    ],
-    
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
+    ],
+
+    'turnstile' => [
+        'secret' => env('TURNSTILE_SECRET_KEY'),
+        'hostnames' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('TURNSTILE_EXPECTED_HOSTNAMES', ''))
+        ))),
     ],
 
     'resend' => [

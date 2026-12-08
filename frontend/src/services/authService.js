@@ -6,11 +6,17 @@ async function getCsrfCookie() {
 
 function getMessage(error, fallback) {
   const data = error?.response?.data
+  const status = error?.response?.status
   const validationMessage = data?.errors
     ? Object.values(data.errors).flat()[0]
     : null
+  const statusMessages = {
+    403: 'Access denied. You do not have permission to perform this action.',
+    419: 'Your session could not be verified. Complete the CAPTCHA again and retry.',
+    429: 'Too many requests. Please wait a moment before trying again.',
+  }
 
-  return validationMessage || data?.message || fallback
+  return validationMessage || statusMessages[status] || data?.message || fallback
 }
 
 function getResponseMessage(data) {
@@ -34,6 +40,7 @@ export const authService = {
       const response = await api.post('/api/v1/auth/login', {
         email: credentials.email,
         password: credentials.password,
+        captcha_token: credentials.captcha_token,
       })
 
       const user = extractUser(response.data)
@@ -63,6 +70,7 @@ export const authService = {
         email: details.email,
         password: details.password,
         password_confirmation: details.password_confirmation,
+        captcha_token: details.captcha_token,
       })
 
       // Backend saat ini otomatis membuat sesi setelah registrasi.
@@ -92,11 +100,12 @@ export const authService = {
     }
   },
 
-  async forgotPassword(email) {
+  async forgotPassword(email, captchaToken) {
     try {
       await getCsrfCookie()
       const response = await api.post('/api/v1/auth/forgot-password', {
         email: String(email || '').trim(),
+        captcha_token: captchaToken,
       })
 
       return {
@@ -138,9 +147,17 @@ export const authService = {
       const response = await api.get('/api/v1/auth/me')
       const user = extractUser(response.data)
 
-      return { success: Boolean(user), user }
-    } catch {
-      return { success: false, user: null }
+      return { success: Boolean(user), user, error: '' }
+    } catch (error) {
+      if (error.response?.status === 401) {
+        return { success: false, user: null, error: '' }
+      }
+
+      return {
+        success: false,
+        user: null,
+        error: getMessage(error, 'Could not verify your session with the server.'),
+      }
     }
   },
 

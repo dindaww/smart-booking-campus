@@ -7,6 +7,7 @@ import {
   getBooking,
   getApiErrorMessage,
 } from '../services/bookingService'
+import { getSafeDocumentUrl } from '../utils/documentUrl'
 
 function formatDate(value) {
   if (!value) return '—'
@@ -87,8 +88,23 @@ function BookingDetail() {
     )
   }
 
+  if (!booking) {
+    return (
+      <main className="content-wrap">
+        <section className="empty-panel">
+          <h1>Booking unavailable</h1>
+          <p>This booking could not be found.</p>
+          <Link to="/bookings">Back to My Bookings</Link>
+        </section>
+      </main>
+    )
+  }
+
   const status = booking?.status || 'pending'
   const statusLabel = status.charAt(0).toUpperCase() + status.slice(1)
+  const canCancel = ['pending', 'approved'].includes(status)
+    && Number.isFinite(Date.parse(booking.start_at))
+    && new Date(booking.start_at).getTime() > Date.now()
 
   return (
     <main className="content-wrap narrow-content">
@@ -115,15 +131,20 @@ function BookingDetail() {
           <div>
             <small>Requirement document</small>
             <strong>
-              {(booking.requirement_documents || []).length ? booking.requirement_documents.map((document) => (
-                <span className="document-link" key={document.id}>
-                  <a className="text-link" href={document.preview_url} target="_blank" rel="noreferrer">
-                    {document.original_name || 'View document'}
-                  </a>
-                  {' · '}
-                  <a className="text-link" href={document.download_url}>Download</a>
-                </span>
-              )) : '—'}
+              {(booking.requirement_documents || []).length ? booking.requirement_documents.map((document) => {
+                const previewUrl = getSafeDocumentUrl(document.preview_url)
+                const downloadUrl = getSafeDocumentUrl(document.download_url)
+                return (
+                  <span className="document-link" key={document.id}>
+                    {previewUrl ? (
+                      <a className="text-link" href={previewUrl} target="_blank" rel="noopener">
+                        {document.original_name || 'View document'}
+                      </a>
+                    ) : document.original_name || 'View document'}
+                    {downloadUrl && <> · <a className="text-link" href={downloadUrl}>Download</a></>}
+                  </span>
+                )
+              }) : '—'}
             </strong>
           </div>
           <div><small>Submitted</small><strong>{formatDate(booking.created_at)}</strong></div>
@@ -139,21 +160,21 @@ function BookingDetail() {
         {message && <p className="inline-message" role="status">{message}</p>}
         {error && <p className="inline-message" role="alert">{error}</p>}
 
-        {status === 'pending' && (
+        {canCancel && (
           <button className="button button-outline" type="button" onClick={handleCancel} disabled={busy}>
             {busy ? 'Cancelling...' : 'Cancel booking request'}
           </button>
         )}
 
-        {Array.isArray(booking.status_history) && booking.status_history.length > 0 && (
+        {Array.isArray(booking.status_histories) && booking.status_histories.length > 0 && (
           <section className="section-block">
             <h2>Booking status history</h2>
             <div className="booking-list">
-              {booking.status_history.map((item, index) => (
+              {booking.status_histories.map((item, index) => (
                 <article className="booking-row" key={`${item.created_at}-${index}`}>
                   <div>
                     <strong>{item.to_status?.charAt(0).toUpperCase() + item.to_status?.slice(1)}</strong>
-                    <small>{item.note || 'Status updated'} · {item.actor || 'System'} · {formatDate(item.created_at)}</small>
+                    <small>{item.note || 'Status updated'} · {formatDate(item.created_at)}</small>
                   </div>
                 </article>
               ))}

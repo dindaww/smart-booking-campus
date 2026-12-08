@@ -45,6 +45,7 @@ Route::prefix('v1')->group(function () {
         Route::put('/profile', [ProfileController::class, 'update']);
         Route::put('/profile/password', [ProfileController::class, 'updatePassword']);
         Route::post('/profile/photo', [ProfileController::class, 'uploadPhoto']);
+        Route::delete('/profile/photo', [ProfileController::class, 'deletePhoto']);
 
         // User Bookings & Authorized Documents
         Route::get('/bookings', [BookingController::class, 'index']);
@@ -62,8 +63,6 @@ Route::prefix('v1')->group(function () {
         // AI Features
         Route::prefix('ai')->middleware('throttle:ai-request')->group(function () {
             Route::post('/room-recommendations', [AiController::class, 'recommendations']);
-            Route::post('/search', [AiController::class, 'search']);
-            Route::post('/assistant', [AiController::class, 'assistant']);
         });
 
         // Admin-only routes

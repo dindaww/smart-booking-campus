@@ -1874,6 +1874,10 @@ input[type=checkbox] {
 .auth-password-wrap > input {
   padding-right: 44px;
 }
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
 .password-toggle {
   width: 36px;
   height: 36px;
@@ -1905,6 +1909,39 @@ input[type=checkbox] {
   font-size: 9px;
   font-weight: 500;
   line-height: 1.4;
+}
+.auth-turnstile {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  width: 100%;
+}
+.auth-turnstile iframe {
+  max-width: 100%;
+}
+.auth-turnstile-status {
+  color: #748297;
+  font-size: 9px;
+}
+.auth-turnstile-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: #ad4444;
+  font-size: 9px;
+  text-align: center;
+}
+.auth-turnstile-error button {
+  padding: 2px 4px;
+  color: #1f509a;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: 800;
+}
+.auth-turnstile-error button:hover {
+  color: #e38e49;
 }
 .auth-submit {
   width: 100%;

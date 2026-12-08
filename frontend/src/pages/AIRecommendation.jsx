@@ -20,7 +20,7 @@ function loadFacilityOptions() {
 }
 
 function AIRecommendation() {
-  const { timezone } = useBookingPolicy()
+  const { timezone, error: policyError } = useBookingPolicy()
   const [facilityOptions, setFacilityOptions] = useState([])
   const [facilitiesLoading, setFacilitiesLoading] = useState(true)
   const [facilitiesError, setFacilitiesError] = useState('')
@@ -86,16 +86,8 @@ function AIRecommendation() {
         end_at: endAt.toISOString(),
         activity_type: activity.trim() || undefined,
       })
-      // Backend: data.recommendations = daftar ruangan. Fasilitas yang cocok dihitung dari pilihan pengguna.
-      const rooms = (response.data?.recommendations || []).map((room) => {
-        const names = (room.facilities || []).map((facility) => facility.name)
-        return {
-          room,
-          available: room.available,
-          all_facilities: names,
-          matched_facilities: names.filter((name) => selectedFacilities.includes(name)),
-        }
-      })
+      // Preserve the backend's ordered recommendation items, including each nested room.
+      const rooms = response?.recommendations ?? []
       setResult({
         rooms,
         criteria: { date, startTime, endTime, attendees: Number(attendees), facilities: selectedFacilities },
@@ -120,6 +112,7 @@ function AIRecommendation() {
         </div>
       </section>
 
+      {policyError && <p className="inline-message" role="alert">{policyError}</p>}
       <section className="recommendation-panel">
         <div className="ai-intro">
           <span aria-hidden="true">✦</span>

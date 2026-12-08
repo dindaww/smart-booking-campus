@@ -153,7 +153,7 @@ function BookingFlow({ confirmation = false }) {
   const location = useLocation()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { timezone, openTime: OPEN_TIME, closeTime: CLOSE_TIME, minDurationMinutes, maxDurationMinutes } = useBookingPolicy()
+  const { timezone, openTime: OPEN_TIME, closeTime: CLOSE_TIME, minDurationMinutes, maxDurationMinutes, error: policyError } = useBookingPolicy()
   const [room, setRoom] = useState(location.state?.room || null)
   const [loadingRoom, setLoadingRoom] = useState(!location.state?.room && !confirmation)
   const [submitting, setSubmitting] = useState(false)
@@ -172,7 +172,14 @@ function BookingFlow({ confirmation = false }) {
     let active = true
     getBooking(bookingId)
       .then((result) => { if (active) { setConfirmationBooking(result); setConfirmationError('') } })
-      .catch(() => { if (active) setConfirmationError('Could not load this saved booking. You can find it in your booking history.') })
+      .catch((requestError) => {
+        if (active) {
+          setConfirmationError(getApiErrorMessage(
+            requestError,
+            'Could not load this saved booking. You can find it in your booking history.',
+          ))
+        }
+      })
       .finally(() => { if (active) setConfirmationLoadedId(bookingId) })
     return () => { active = false }
   }, [confirmation, confirmationBooking, bookingId])
@@ -314,6 +321,8 @@ function BookingFlow({ confirmation = false }) {
         </div>
         <span className="step-label">STEP 1 OF 1</span>
       </div>
+
+      {policyError && <p className="inline-message" role="alert">{policyError}</p>}
 
       <form onSubmit={handleSubmit} className="booking-form">
         <section className="form-section">

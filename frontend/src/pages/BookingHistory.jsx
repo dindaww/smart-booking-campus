@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { getBookings, getApiErrorMessage } from '../services/bookingService'
 
 const bookingStatuses = [
-  { label: 'All statuses', value: '' },
+  { label: 'All status', value: '' },
   { label: 'Pending', value: 'pending' },
   { label: 'Approved', value: 'approved' },
   { label: 'Rejected', value: 'rejected' },
@@ -94,6 +94,7 @@ function BookingHistory() {
                 <div>
                   <strong>{booking.room?.name || 'Campus room'}</strong>
                   <small>{booking.public_ref || `#${booking.id}`} · {booking.purpose}</small>
+                  <small>Activity: {booking.activity || '-'}</small>
                 </div>
                 <div>
                   <strong>{formatDate(booking.start_at)}</strong>

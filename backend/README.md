@@ -53,6 +53,12 @@ In order to ensure that the Laravel community is welcoming to all, please review
 
 If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
 
+## Cloudflare Turnstile
+
+Login, registration, and forgot-password requests require a valid server-verified Turnstile token. Configure `TURNSTILE_SECRET_KEY` in this backend's local `.env` or the deployment secret store; never put it in a `VITE_` variable or commit its value. The frontend separately uses the public `VITE_TURNSTILE_SITE_KEY` and it must belong to the same Turnstile widget as the backend secret.
+
+Optionally set `TURNSTILE_EXPECTED_HOSTNAMES` to a comma-separated allowlist of exact hostnames. The backend always validates the expected action (`login`, `register`, or `forgot_password`) and fails closed if Siteverify is unavailable. Invalid or missing tokens return HTTP 422 with code `CAPTCHA_FAILED`; missing configuration or Cloudflare/network failures return HTTP 503 with code `CAPTCHA_UNAVAILABLE`. After changing environment values, clear/rebuild Laravel's cached configuration as appropriate for the environment.
+
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
