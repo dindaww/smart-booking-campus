@@ -19,10 +19,12 @@ import {
   getRoomDetail,
 } from '../../services/roomService'
 import { getApiErrorMessage } from '../../services/bookingService'
+import { getSafeDocumentUrl } from '../../utils/documentUrl'
 
 const dateFormatter = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Makassar' })
 const timeFormatter = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' })
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 const formatDate = (value) => (value ? dateFormatter.format(new Date(value)) : '—')
 const formatTime = (value) => (value ? timeFormatter.format(new Date(value)) : '')
@@ -201,7 +203,9 @@ function AdminDashboard() {
 function RoomManagement() {
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [page, setPage] = useState(1)
   const [rooms, setRooms] = useState([])
+  const [meta, setMeta] = useState({ current_page: 1, last_page: 1, per_page: 10, total: 0 })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -210,10 +214,11 @@ function RoomManagement() {
   useEffect(() => {
     let active = true
     const timer = window.setTimeout(() => {
-      getAdminRooms({ q: keyword.trim() || undefined, status: statusFilter || undefined, per_page: 100 })
+      getAdminRooms({ q: keyword.trim() || undefined, status: statusFilter || undefined, page, per_page: 10 })
         .then((response) => {
           if (!active) return
           setRooms(response.data || [])
+          setMeta(response.meta || { current_page: page, last_page: 1, per_page: 10, total: 0 })
           setError('')
         })
         .catch((requestError) => {
@@ -226,7 +231,7 @@ function RoomManagement() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [keyword, statusFilter, reloadKey])
+  }, [keyword, statusFilter, page, reloadKey])
 
   const handleDelete = async (room) => {
     if (!window.confirm(`Delete room "${room.name}"? This cannot be undone.`)) return
@@ -235,9 +240,15 @@ function RoomManagement() {
       await deleteRoom(room.id)
       setMessage(`Room "${room.name}" was deleted.`)
       setLoading(true)
-      setReloadKey((current) => current + 1)
+      if (rooms.length === 1 && page > 1) {
+        setPage((current) => current - 1)
+      } else {
+        setReloadKey((current) => current + 1)
+      }
     } catch (requestError) {
-      setMessage(getApiErrorMessage(requestError, 'Could not delete this room.'))
+      setMessage(requestError?.response?.status === 409
+        ? 'This room cannot be deleted because it still has active or pending bookings.'
+        : getApiErrorMessage(requestError, 'Could not delete this room.'))
     }
   }
 
@@ -256,13 +267,13 @@ function RoomManagement() {
         <div className="admin-filter-row">
           <input
             value={keyword}
-            onChange={(event) => { setKeyword(event.target.value); setLoading(true) }}
+            onChange={(event) => { setKeyword(event.target.value); setPage(1); setLoading(true) }}
             placeholder="Search by name, code, or building..."
             aria-label="Search rooms"
           />
           <select
             value={statusFilter}
-            onChange={(event) => { setStatusFilter(event.target.value); setLoading(true) }}
+            onChange={(event) => { setStatusFilter(event.target.value); setPage(1); setLoading(true) }}
             aria-label="Filter by status"
           >
             <option value="">All statuses</option>
@@ -322,6 +333,13 @@ function RoomManagement() {
             </table>
           </div>
         )}
+        {!loading && !error && meta.last_page > 1 && (
+          <nav className="pagination" aria-label="Room pages">
+            <button className="button button-outline" type="button" disabled={meta.current_page <= 1} onClick={() => { setPage((current) => current - 1); setLoading(true) }}>← Previous</button>
+            <span>Page <strong>{meta.current_page}</strong> of {meta.last_page} · {meta.per_page} per page</span>
+            <button className="button button-outline" type="button" disabled={meta.current_page >= meta.last_page} onClick={() => { setPage((current) => Math.min(meta.last_page, current + 1)); setLoading(true) }}>Next →</button>
+          </nav>
+        )}
         {message && <p className="inline-message admin-inline" role="status">{message}</p>}
       </section>
     </main>
@@ -362,12 +380,13 @@ function RoomForm({ room, categories, facilities, isEdit }) {
 
   const handlePhotoChange = (event) => {
     const file = event.target.files?.[0] || null
+    event.target.value = ''
     setPhotoError('')
     setPhoto(null)
     setPhotoPreview('')
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setPhotoError('Please choose an image file (JPG, PNG, or WebP).')
+    if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+      setPhotoError('Please choose a JPEG, PNG, or WEBP image.')
     } else if (file.size > MAX_PHOTO_BYTES) {
       setPhotoError('The photo must be 4 MB or smaller.')
     } else {
@@ -729,11 +748,17 @@ function BookingDetailDialog({ booking, busy, onClose, onApprove, onReject }) {
   const rawDocuments = booking.requirement_documents ?? booking.requirement_files ?? booking.requirement_file
   const documents = (Array.isArray(rawDocuments) ? rawDocuments : rawDocuments ? [rawDocuments] : [])
     .map((document, index) => {
-      if (typeof document === 'string') return { url: document, name: `Requirement document ${index + 1}` }
+      if (typeof document === 'string') {
+        const url = getSafeDocumentUrl(document)
+        return { url, previewUrl: url, downloadUrl: url, name: `Requirement document ${index + 1}` }
+      }
+      const url = getSafeDocumentUrl(document?.url)
+        || getSafeDocumentUrl(document?.download_url)
+        || getSafeDocumentUrl(document?.preview_url)
       return {
-        url: document?.url || document?.download_url || document?.preview_url,
-        previewUrl: document?.preview_url || document?.url,
-        downloadUrl: document?.download_url || document?.url,
+        url,
+        previewUrl: getSafeDocumentUrl(document?.preview_url) || url,
+        downloadUrl: getSafeDocumentUrl(document?.download_url) || url,
         name: document?.name || document?.file_name || `Requirement document ${index + 1}`,
       }
     })
@@ -750,7 +775,7 @@ function BookingDetailDialog({ booking, busy, onClose, onApprove, onReject }) {
           <h3>Booking Information</h3>
           <dl className="admin-booking-detail-grid">
             <div><dt>Requester</dt><dd>{booking.user?.name || '—'}{booking.user?.email ? ` · ${booking.user.email}` : ''}</dd></div>
-            <div><dt>Room</dt><dd>{booking.room?.name || '—'}{booking.room?.code ? ` (${booking.room.code})` : ''}</dd></div>
+            <div><dt>Room</dt><dd>{booking.room?.name || '—'}{booking.room?.code ? ` (${booking.room.code})` : ''}{booking.room?.building ? ` · ${booking.room.building}` : ''}{booking.room?.floor != null ? ` · Floor ${booking.room.floor}` : ''}</dd></div>
             <div><dt>Date and time</dt><dd>{formatDate(booking.start_at)} · {formatTime(booking.start_at)}–{formatTime(booking.end_at)}</dd></div>
             <div><dt>Attendees</dt><dd>{booking.attendees ?? '—'}</dd></div>
             <div className="full-field"><dt>Purpose</dt><dd>{booking.purpose || '—'}</dd></div>
@@ -766,8 +791,8 @@ function BookingDetailDialog({ booking, busy, onClose, onApprove, onReject }) {
                 <li key={`${document.url}-${index}`}>
                   <span>{document.name}</span>
                   <div className="table-actions">
-                    <a href={document.previewUrl || document.url} target="_blank" rel="noreferrer">Preview</a>
-                    <a href={document.downloadUrl || document.url} download={document.name}>Download</a>
+                    {document.previewUrl && <a href={document.previewUrl} target="_blank" rel="noopener">Preview</a>}
+                    {document.downloadUrl && <a href={document.downloadUrl} download={document.name}>Download</a>}
                   </div>
                 </li>
               ))}
@@ -823,12 +848,7 @@ function BookingManagement() {
 
   useEffect(() => {
     let active = true
-    const toExclusive = filters.to ? (() => {
-      const date = new Date(`${filters.to}T00:00:00`)
-      date.setDate(date.getDate() + 1)
-      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-    })() : undefined
-    getAdminBookings({ status: status || undefined, q: filters.q || undefined, room_id: filters.room_id || undefined, from: filters.from || undefined, to: toExclusive, page, per_page: 15 })
+    getAdminBookings({ status: status || undefined, q: filters.q || undefined, room_id: filters.room_id || undefined, from: filters.from || undefined, to: filters.to || undefined, page, per_page: 15 })
       .then((response) => {
         if (!active) return
         setResult(response)
@@ -873,15 +893,16 @@ function BookingManagement() {
     setMessage('')
     setPage(1)
     setFilters({ q: search.trim(), room_id: roomId, from: fromDate, to: toDate })
+    setLoading(true)
   }
 
   return (
     <main className="admin-content">
       <div className="admin-page-heading">
         <div>
-          <p className="eyebrow">APPROVALS</p>
+          <p className="eyebrow">BOOKING ACTIVITY</p>
           <h1>Booking Management</h1>
-          <p className="muted">Review booking schedules and administrator decisions.</p>
+          <p className="muted">View bookings across all statuses and review pending requests.</p>
         </div>
       </div>
 
@@ -903,7 +924,7 @@ function BookingManagement() {
       {summaryError && <p className="muted admin-inline" role="status">{summaryError}</p>}
 
       <form className="admin-user-filters admin-booking-filters" onSubmit={applyFilters}>
-        <label className="field">Search reference or requester<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Booking reference or requester name" /></label>
+        <label className="field">Search reference, requester, or email<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Booking reference, requester name, or email" /></label>
         <label className="field">Room ID<input type="number" min="1" value={roomId} onChange={(event) => setRoomId(event.target.value)} placeholder="Optional room ID" /></label>
         <label className="field">From<input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
         <label className="field">To<input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
@@ -922,7 +943,7 @@ function BookingManagement() {
               <thead>
                 <tr>
                   <th>Reference / Requester</th>
-                  <th>Room &amp; activity</th>
+                  <th>Room, building &amp; purpose</th>
                   <th>Date and time</th>
                   <th>Status</th>
                   <th>Decision</th>
@@ -940,6 +961,7 @@ function BookingManagement() {
                     </td>
                     <td>
                       {booking.room?.name || '—'}
+                      <small>{booking.room?.building || 'Building not specified'}{booking.room?.floor != null ? ` · Floor ${booking.room.floor}` : ''}</small>
                       <small>{booking.purpose || 'Purpose not provided'} · {booking.attendees} people</small>
                     </td>
                     <td>
@@ -994,7 +1016,7 @@ function BookingManagement() {
           booking={rejecting}
           busy={busyId === rejecting.id}
           onCancel={() => setRejecting(null)}
-          onConfirm={(reason) => decide(rejecting, { status: 'rejected', reason })}
+          onConfirm={(rejection_reason) => decide(rejecting, { status: 'rejected', rejection_reason })}
         />
       )}
       {selectedBooking && (

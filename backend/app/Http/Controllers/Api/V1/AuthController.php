@@ -7,11 +7,13 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\TurnstileVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
@@ -27,14 +29,18 @@ class AuthController extends Controller
             'email' => $user->email,
             'campus_id' => $user->campus_id,
             'status' => $user->status,
-            'avatar_url' => $user->avatar_path ? asset('storage/' . $user->avatar_path) : null,
+            'avatar_url' => $user->avatar_path ? Storage::disk('public')->url($user->avatar_path) : null,
             'roles' => $user->roles->pluck('name')->values(),
             'created_at' => $user->created_at?->toISOString(),
         ];
     }
 
-    public function register(RegisterRequest $request): JsonResponse
+    public function register(RegisterRequest $request, TurnstileVerificationService $turnstile): JsonResponse
     {
+        if ($captchaResponse = $this->verifyCaptcha($request, $turnstile, 'register')) {
+            return $captchaResponse;
+        }
+
         $validated = $request->validated();
 
         $user = User::create([
@@ -63,8 +69,12 @@ class AuthController extends Controller
         ], 201);
     }
 
-    public function login(LoginRequest $request): JsonResponse
+    public function login(LoginRequest $request, TurnstileVerificationService $turnstile): JsonResponse
     {
+        if ($captchaResponse = $this->verifyCaptcha($request, $turnstile, 'login')) {
+            return $captchaResponse;
+        }
+
         $credentials = [
             'email' => strtolower($request->validated('email')),
             'password' => $request->validated('password'),
@@ -87,7 +97,7 @@ class AuthController extends Controller
             $request->session()->regenerateToken();
 
             return response()->json([
-                'message' => 'Your account is currently ' . $user->status . '.',
+                'message' => 'Your account is currently '.$user->status.'.',
                 'code' => 'ACCOUNT_INACTIVE',
             ], 403);
         }
@@ -125,11 +135,15 @@ class AuthController extends Controller
         ]);
     }
 
-    public function forgotPassword(Request $request): JsonResponse
+    public function forgotPassword(Request $request, TurnstileVerificationService $turnstile): JsonResponse
     {
         $request->validate([
             'email' => ['required', 'email'],
         ]);
+
+        if ($captchaResponse = $this->verifyCaptcha($request, $turnstile, 'forgot_password')) {
+            return $captchaResponse;
+        }
 
         // Gunakan MAIL_MAILER=log di .env saat development untuk melihat link/token reset
         PasswordBroker::sendResetLink($request->only('email'));
@@ -168,5 +182,35 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Password has been reset successfully.',
         ]);
+    }
+
+    private function verifyCaptcha(
+        Request $request,
+        TurnstileVerificationService $turnstile,
+        string $expectedAction
+    ): ?JsonResponse {
+        $token = $request->input('captcha_token');
+
+        if (! is_string($token) || trim($token) === '' || mb_strlen($token) > 2048) {
+            return response()->json([
+                'message' => 'CAPTCHA verification failed. Please complete the challenge again.',
+                'code' => 'CAPTCHA_FAILED',
+            ], 422);
+        }
+
+        $failureCode = $turnstile->verify($token, $expectedAction, $request->ip());
+
+        if ($failureCode === null) {
+            return null;
+        }
+
+        $status = $failureCode === 'CAPTCHA_UNAVAILABLE' ? 503 : 422;
+
+        return response()->json([
+            'message' => $failureCode === 'CAPTCHA_UNAVAILABLE'
+                ? 'CAPTCHA verification is temporarily unavailable. Please try again.'
+                : 'CAPTCHA verification failed. Please complete the challenge again.',
+            'code' => $failureCode,
+        ], $status);
     }
 }

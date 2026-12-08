@@ -24,7 +24,7 @@ class ProfileController extends Controller
             'email' => $user->email,
             'campus_id' => $user->campus_id,
             'status' => $user->status,
-            'avatar_url' => $user->avatar_path ? asset('storage/' . $user->avatar_path) : null,
+            'avatar_url' => $user->avatar_path ? Storage::disk('public')->url($user->avatar_path) : null,
             'roles' => $user->roles->pluck('name')->values(),
             'created_at' => $user->created_at?->toISOString(),
         ];
@@ -96,7 +96,7 @@ class ProfileController extends Controller
         $user = $request->user();
         $file = $request->file('photo');
         $rawContent = file_get_contents($file->getRealPath());
-        $filename = 'avatars/' . Str::uuid() . '.jpg';
+        $filename = 'avatars/'.Str::uuid().'.jpg';
 
         if (function_exists('imagecreatefromstring')) {
             $image = @imagecreatefromstring($rawContent);
@@ -134,7 +134,7 @@ class ProfileController extends Controller
 
         return response()->json([
             'data' => [
-                'photo_url' => asset('storage/' . $filename),
+                'photo_url' => Storage::disk('public')->url($filename),
             ],
         ]);
     }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import TurnstileWidget from './TurnstileWidget'
 
 function GoogleMark() {
   return (
@@ -70,9 +71,11 @@ function AuthModal({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [providerLoading, setProviderLoading] = useState('')
   const [closing, setClosing] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState('')
 
   const dialogRef = useRef(null)
   const emailRef = useRef(null)
+  const captchaRef = useRef(null)
   const closeTimer = useRef(null)
   const restoreFocus = useRef(null)
   const requestCloseRef = useRef(() => {})
@@ -97,7 +100,7 @@ function AuthModal({
       if (event.key === 'Tab' && dialogRef.current) {
         const focusable = [
           ...dialogRef.current.querySelectorAll(
-            'button:not([disabled]), a[href], input:not([disabled])',
+            'button:not([disabled]), a[href], input:not([disabled]), iframe',
           ),
         ]
 
@@ -149,6 +152,8 @@ function AuthModal({
   }, [requestClose])
 
   const handleModeChange = (nextMode) => {
+    captchaRef.current?.reset()
+    setCaptchaToken('')
     setMode(nextMode)
     setErrors({})
     setNotice('')
@@ -169,6 +174,12 @@ function AuthModal({
     const name = String(values.name || '').trim()
     const resetToken = new URLSearchParams(window.location.search).get('token') || ''
     const nextErrors = {}
+    const requiresCaptcha = ['login', 'register', 'forgot'].includes(mode)
+
+    if (requiresCaptcha && !captchaToken) {
+      setNotice('Complete the CAPTCHA verification before continuing.')
+      return
+    }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       nextErrors.email = 'Enter a valid email address.'
@@ -216,16 +227,17 @@ function AuthModal({
       let result
 
       if (mode === 'login') {
-        result = await handler({ email, password })
+        result = await handler({ email, password, captcha_token: captchaToken })
       } else if (mode === 'register') {
         result = await handler({
           name,
           email,
           password,
           password_confirmation: confirmPassword,
+          captcha_token: captchaToken,
         })
       } else if (mode === 'forgot') {
-        result = await handler(email)
+        result = await handler(email, captchaToken)
       } else {
         result = await handler({
           token: resetToken,
@@ -281,6 +293,10 @@ function AuthModal({
       setNotice(error?.message || 'The authentication service could not be reached.')
     } finally {
       setIsSubmitting(false)
+      if (requiresCaptcha) {
+        captchaRef.current?.reset()
+        setCaptchaToken('')
+      }
     }
   }
 
@@ -552,11 +568,21 @@ function AuthModal({
             </label>
           )}
 
+          {['login', 'register', 'forgot'].includes(mode) && (
+            <TurnstileWidget
+              key={mode}
+              ref={captchaRef}
+              action={mode === 'forgot' ? 'forgot_password' : mode}
+              onTokenChange={setCaptchaToken}
+            />
+          )}
+
           <button
             className="button button-primary auth-submit"
             type="submit"
             disabled={
               isSubmitting || Boolean(providerLoading) || closing
+              || (['login', 'register', 'forgot'].includes(mode) && !captchaToken)
             }
           >
             {isSubmitting

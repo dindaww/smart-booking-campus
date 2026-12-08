@@ -11,6 +11,9 @@ use App\Models\BookingStatusHistory;
 use App\Models\Notification;
 use App\Models\Room;
 use App\Models\User;
+use App\Notifications\BookingCancelled;
+use App\Notifications\BookingSubmitted;
+use App\Notifications\NewBookingForAdmin;
 use App\Services\BookingLockService;
 use App\Services\BookingPolicyService;
 use Carbon\CarbonImmutable;
@@ -19,6 +22,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -121,7 +126,7 @@ class BookingController extends Controller
                         'booking_id' => $booking->id,
                         'from_status' => null,
                         'to_status' => 'pending',
-                        'changed_by' => $user->id,
+                        'actor_id' => $user->id,
                         'note' => 'Pengajuan pemesanan dibuat oleh pengguna.',
                     ]);
 
@@ -141,7 +146,7 @@ class BookingController extends Controller
                     }
 
                     ActivityLog::create([
-                        'user_id' => $user->id,
+                        'actor_user_id' => $user->id,
                         'action' => 'booking.created',
                         'subject_type' => Booking::class,
                         'subject_id' => $booking->id,
@@ -186,6 +191,15 @@ class BookingController extends Controller
             throw $e;
         }
 
+        // Email dijadwalkan setelah transaksi booking berhasil commit.
+        try {
+            $booking->user->notify(new BookingSubmitted($booking, $this->policyService->getTimezone()));
+            $admins = User::where('status', 'active')->whereHas('roles', fn ($q) => $q->where('name', 'admin'))->get();
+            NotificationFacade::send($admins, new NewBookingForAdmin($booking, $this->policyService->getTimezone()));
+        } catch (Throwable) {
+            Log::warning('Booking notification dispatch failed.');
+        }
+
         return response()->json([
             'data' => $this->formatBooking($booking),
             'meta' => [
@@ -201,7 +215,7 @@ class BookingController extends Controller
         $booking->load([
             'room:id,code,name,building,floor,capacity,image_path',
             'documents',
-            'statusHistories.changedBy:id,name',
+            'statusHistories.actor:id,name',
         ]);
 
         return response()->json([
@@ -246,7 +260,7 @@ class BookingController extends Controller
                     'booking_id' => $lockedBooking->id,
                     'from_status' => $previousStatus,
                     'to_status' => 'cancelled',
-                    'changed_by' => $user->id,
+                    'actor_id' => $user->id,
                     'note' => 'Dibatalkan oleh pengguna.',
                 ]);
 
@@ -266,6 +280,12 @@ class BookingController extends Controller
             }
         );
 
+        try {
+            $updatedBooking->user->notify(new BookingCancelled($updatedBooking, $this->policyService->getTimezone()));
+        } catch (Throwable) {
+            Log::warning('Booking notification dispatch failed.');
+        }
+
         return response()->json([
             'data' => $this->formatBooking($updatedBooking),
             'meta' => ['message' => 'Pemesanan berhasil dibatalkan.'],
@@ -284,7 +304,7 @@ class BookingController extends Controller
 
         return $disk->response($document->storage_path, $document->original_name, [
             'Content-Type' => $document->mime_type,
-            'Content-Disposition' => 'inline; filename="' . addslashes($document->original_name) . '"',
+            'Content-Disposition' => 'inline; filename="'.addslashes($document->original_name).'"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -391,7 +411,7 @@ class BookingController extends Controller
             default => 'jpg',
         };
 
-        $filename = Str::uuid() . ".{$extension}";
+        $filename = Str::uuid().".{$extension}";
         $storagePath = Storage::disk('local')->putFileAs("booking-documents/{$bookingId}", $file, $filename);
 
         $rawOriginal = basename((string) $file->getClientOriginalName());
@@ -408,7 +428,7 @@ class BookingController extends Controller
     private function generatePublicRef(): string
     {
         do {
-            $ref = 'BK-' . now('Asia/Makassar')->format('Ymd') . '-' . strtoupper(Str::random(6));
+            $ref = 'BK-'.now('Asia/Makassar')->format('Ymd').'-'.strtoupper(Str::random(6));
         } while (Booking::where('public_ref', $ref)->exists());
 
         return $ref;
