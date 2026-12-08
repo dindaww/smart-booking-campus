@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -145,10 +146,26 @@ class AuthController extends Controller
             return $captchaResponse;
         }
 
-        // Gunakan MAIL_MAILER=log di .env saat development untuk melihat link/token reset
-        PasswordBroker::sendResetLink($request->only('email'));
+        try {
+            $status = PasswordBroker::sendResetLink($request->only('email'));
 
-        // Selalu kembalikan pesan generik demi keamanan
+            if (! in_array($status, [
+                PasswordBroker::RESET_LINK_SENT,
+                PasswordBroker::INVALID_USER,
+                PasswordBroker::RESET_THROTTLED,
+            ], true)) {
+                Log::warning('Password reset request returned an unexpected broker status.', [
+                    'status' => $status,
+                ]);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Password reset request processing failed.', [
+                'exception_class' => $exception::class,
+                'exception_file' => basename($exception->getFile()),
+                'exception_line' => $exception->getLine(),
+            ]);
+        }
+
         return response()->json([
             'message' => 'If your email is registered, a password reset link has been sent.',
         ]);
