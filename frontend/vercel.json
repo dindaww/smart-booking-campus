@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/(api|sanctum|storage)/(.*)",
+      "destination": "https://smart-booking-campus-production.up.railway.app/"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
