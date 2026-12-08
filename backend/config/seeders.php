@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'allow_demo_booking_in_production' => env('ALLOW_DEMO_BOOKING_SEED', false),
+    'demo_booking_dry_run' => env('DEMO_BOOKING_DRY_RUN', true),
     'admin' => [
         'email' => env('SEED_ADMIN_EMAIL'),
         'password' => env('SEED_ADMIN_PASSWORD'),
