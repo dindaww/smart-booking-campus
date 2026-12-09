@@ -7,6 +7,7 @@ function Profile() {
   const { user, updateUser } = useAuth()
   const [profile, setProfile] = useState(user || {})
   const [name, setName] = useState(user?.name || '')
+  const [campusId, setCampusId] = useState(user?.campus_id || '')
   const [currentPassword, setCurrentPassword] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
@@ -26,6 +27,7 @@ function Profile() {
       if (result.success && result.profile) {
         setProfile(result.profile)
         setName(result.profile.name || '')
+        setCampusId(result.profile.campus_id || '')
         updateUser(result.profile)
       } else {
         setProfileMessage(result.message || 'Could not load profile.')
@@ -42,7 +44,10 @@ function Profile() {
     setIsSavingProfile(true)
     setProfileMessage('')
     setProfileError(false)
-    const result = await profileService.updateProfile({ name: name.trim() })
+    const result = await profileService.updateProfile({
+      name: name.trim(),
+      campus_id: campusId.trim() || null,
+    })
     setIsSavingProfile(false)
     if (!result.success) {
       setProfileMessage(result.message)
@@ -50,6 +55,7 @@ function Profile() {
       return
     }
     setProfile(result.profile)
+    setCampusId(result.profile.campus_id || '')
     updateUser(result.profile)
     setProfileMessage(result.message || 'Profile updated successfully.')
   }
@@ -112,7 +118,7 @@ function Profile() {
           </label>
           <label className="field">
             Student / Staff ID
-            <input value={profile.campus_id || 'Not provided'} readOnly />
+            <input value={campusId} onChange={(event) => setCampusId(event.target.value)} maxLength={50} placeholder="Not provided" />
           </label>
           <div className="full-field">
             <button className="button button-primary" type="submit" disabled={isSavingProfile || !name.trim()}>

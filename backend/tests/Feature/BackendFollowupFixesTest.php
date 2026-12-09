@@ -146,6 +146,55 @@ class BackendFollowupFixesTest extends TestCase
         Storage::disk('public')->assertMissing($uploadedPath);
     }
 
+    public function test_profile_update_saves_unique_campus_id_and_rejects_an_existing_id(): void
+    {
+        $student = User::where('email', 'mahasiswa@student.undiksha.ac.id')->firstOrFail();
+        $admin = User::where('email', 'admin@undiksha.ac.id')->firstOrFail();
+        $updatedCampusId = 'PROFILE-EDIT-TEST';
+
+        Sanctum::actingAs($student);
+
+        $this->putJson('/api/v1/profile', [
+            'name' => $student->name,
+            'campus_id' => $updatedCampusId,
+        ])->assertOk()
+            ->assertJsonPath('data.name', $student->name)
+            ->assertJsonPath('data.campus_id', $updatedCampusId);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'campus_id' => $updatedCampusId,
+        ]);
+
+        $this->getJson('/api/v1/profile')->assertOk()
+            ->assertJsonPath('data.campus_id', $updatedCampusId);
+
+        $this->putJson('/api/v1/profile', [
+            'name' => $student->name,
+            'campus_id' => $admin->campus_id,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('campus_id');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'campus_id' => $updatedCampusId,
+        ]);
+
+        $this->putJson('/api/v1/profile', [
+            'name' => $student->name,
+            'campus_id' => null,
+        ])->assertOk()
+            ->assertJsonPath('data.campus_id', null);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'campus_id' => null,
+        ]);
+
+        $this->getJson('/api/v1/profile')->assertOk()
+            ->assertJsonPath('data.campus_id', null);
+    }
+
     public function test_room_create_and_update_accept_facilities_and_legacy_facility_ids(): void
     {
         $admin = User::where('email', 'admin@undiksha.ac.id')->firstOrFail();

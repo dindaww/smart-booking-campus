@@ -2679,6 +2679,16 @@ input[type="password"]::-ms-clear {
   .profile-panel, .recommendation-panel {
     padding: 16px;
   }
+  .profile-panel .field input {
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+    min-height: 42px;
+    padding: 10px 11px;
+    border-radius: 5px;
+    appearance: none;
+    -webkit-appearance: none;
+  }
   .facility-field > div {
     display: grid;
     grid-template-columns: 1fr 1fr;
