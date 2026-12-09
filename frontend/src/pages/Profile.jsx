@@ -118,7 +118,7 @@ function Profile() {
           </label>
           <label className="field">
             Student / Staff ID
-            <input value={campusId} onChange={(event) => setCampusId(event.target.value)} maxLength={50} placeholder="Not provided" />
+            <input value={campusId} onChange={(event) => setCampusId(event.target.value)} maxLength={50} />
           </label>
           <div className="full-field">
             <button className="button button-primary" type="submit" disabled={isSavingProfile || !name.trim()}>
