@@ -2840,6 +2840,11 @@ input[type="password"]::-ms-clear {
   position: relative;
   flex: 0 0 auto;
 }
+.photo-picker--large {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 68px;
+}
 .photo-avatar {
   display: grid;
   place-items: center;
@@ -2856,6 +2861,9 @@ input[type="password"]::-ms-clear {
 .photo-picker--large .photo-avatar {
   width: 68px;
   height: 68px;
+  min-width: 68px;
+  min-height: 68px;
+  aspect-ratio: 1;
 }
 .photo-avatar > img {
   width: 100%;
@@ -2863,6 +2871,13 @@ input[type="password"]::-ms-clear {
   display: block;
   object-fit: cover;
   border-radius: 50%;
+}
+.photo-picker--large .photo-avatar > img {
+  width: 68px;
+  height: 68px;
+  max-width: 68px;
+  max-height: 68px;
+  aspect-ratio: 1;
 }
 .photo-camera {
   width: 25px;
