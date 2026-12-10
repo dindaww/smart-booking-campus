@@ -21,15 +21,13 @@ class Booking extends Model
         'purpose',
         'activity',
         'status',
+        'approved_by',
         'rejection_reason',
-        'decided_by',
-        'decided_at',
     ];
 
     protected $casts = [
         'start_at' => 'datetime',
         'end_at' => 'datetime',
-        'decided_at' => 'datetime',
         'attendees' => 'integer',
     ];
 
@@ -43,9 +41,9 @@ class Booking extends Model
         return $this->belongsTo(Room::class)->withTrashed();
     }
 
-    public function decidedBy(): BelongsTo
+    public function approvedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'decided_by');
+        return $this->belongsTo(User::class, 'approved_by');
     }
 
     public function documents(): HasMany

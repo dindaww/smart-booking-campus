@@ -343,8 +343,8 @@ class BookingController extends Controller
             'activity' => $booking->activity,
             'status' => $booking->status,
             'rejection_reason' => $booking->rejection_reason,
-            'decided_by' => $booking->approved_by ?? $booking->decided_by,
-            'decided_at' => ($booking->approved_at ?? $booking->decided_at)?->utc()->toISOString(),
+            'decided_by' => $booking->approved_by,
+            'decided_at' => null,
             'created_at' => $booking->created_at?->utc()->toISOString(),
             'updated_at' => $booking->updated_at?->utc()->toISOString(),
             'room' => $booking->relationLoaded('room') && $booking->room ? [

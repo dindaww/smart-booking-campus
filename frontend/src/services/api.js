@@ -15,7 +15,14 @@ api.interceptors.response.use(
   async (error) => {
     const request = error.config
     const status = error.response?.status
+    const code = error.response?.data?.code
     const isCsrfCookieRequest = request?.url?.includes('/sanctum/csrf-cookie')
+
+    if (status === 403 && code === 'ACCOUNT_INACTIVE' && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('auth:account-inactive', {
+        detail: error.response?.data,
+      }))
+    }
 
     if (status === 419 && request && !request._csrfRetry && !isCsrfCookieRequest) {
       request._csrfRetry = true

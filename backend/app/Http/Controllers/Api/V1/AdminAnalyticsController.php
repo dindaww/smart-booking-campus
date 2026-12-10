@@ -10,7 +10,6 @@ use App\Services\BookingPolicyService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 
 class AdminAnalyticsController extends Controller
 {
@@ -51,11 +50,7 @@ class AdminAnalyticsController extends Controller
         $totalRooms = Room::count();
         $activeRooms = Room::where('status', 'active')->count();
         $totalUsers = User::count();
-        $activeUsers = Schema::hasColumn('users', 'is_active')
-            ? User::where('is_active', true)->count()
-            : (Schema::hasColumn('users', 'status')
-                ? User::where('status', 'active')->count()
-                : $totalUsers);
+        $activeUsers = User::where('status', 'active')->count();
 
         $daysCount = max(1, (int) $fromLocal->startOfDay()->diffInDays($toLocal->startOfDay()) + 1);
         $operatingHoursPerDay = $policy['operating_hours_per_day'];
@@ -140,7 +135,7 @@ class AdminAnalyticsController extends Controller
         $daysCount = max(1, (int) $fromLocal->startOfDay()->diffInDays($toLocal->startOfDay()) + 1);
         $availableHoursPerRoom = max(1.0, $daysCount * $policy['operating_hours_per_day']);
 
-        $rooms = Room::with([
+        $rooms = Room::where('status', 'active')->with([
             'bookings' => function ($query) use ($fromUtc, $toUtc) {
                 $query->whereBetween('start_at', [$fromUtc, $toUtc]);
             },

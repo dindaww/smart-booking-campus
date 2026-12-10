@@ -24,7 +24,9 @@ class EnsureUserIsActive
             }
 
             return response()->json([
-                'message' => 'Akun Anda sedang nonaktif atau ditangguhkan.',
+                'message' => $user->status === 'suspended'
+                    ? 'Your account has been suspended. Please contact the administrator.'
+                    : 'Your account is not active. Please contact the administrator.',
                 'code' => 'ACCOUNT_INACTIVE',
             ], 403);
         }

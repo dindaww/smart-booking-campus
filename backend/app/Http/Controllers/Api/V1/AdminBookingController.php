@@ -17,9 +17,7 @@ use App\Services\BookingPolicyService;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -144,21 +142,14 @@ class AdminBookingController extends Controller
                     }
                 }
 
-                $updatePayload = ['status' => $newStatus];
-                if (Schema::hasColumn('bookings', 'approved_by')) {
-                    $updatePayload['approved_by'] = Auth::id();
-                } elseif (Schema::hasColumn('bookings', 'decided_by')) {
-                    $updatePayload['decided_by'] = Auth::id();
-                }
-                if (Schema::hasColumn('bookings', 'approved_at')) {
-                    $updatePayload['approved_at'] = now();
-                } elseif (Schema::hasColumn('bookings', 'decided_at')) {
-                    $updatePayload['decided_at'] = now();
+                $lockedBooking->status = $newStatus;
+                if ($newStatus === 'approved') {
+                    $lockedBooking->approved_by = $admin->id;
                 }
                 if ($newStatus === 'rejected') {
-                    $updatePayload['rejection_reason'] = $rejectionReason;
+                    $lockedBooking->rejection_reason = $rejectionReason;
                 }
-                $lockedBooking->update($updatePayload);
+                $lockedBooking->save();
 
                 BookingStatusHistory::create([
                     'booking_id' => $lockedBooking->id,
@@ -290,8 +281,8 @@ class AdminBookingController extends Controller
             'activity' => $booking->activity,
             'status' => $booking->status,
             'rejection_reason' => $booking->rejection_reason,
-            'decided_by' => $booking->approved_by ?? $booking->decided_by,
-            'decided_at' => ($booking->approved_at ?? $booking->decided_at)?->utc()->toISOString(),
+            'decided_by' => $booking->approved_by,
+            'decided_at' => null,
             'created_at' => $booking->created_at?->utc()->toISOString(),
             'user' => $booking->relationLoaded('user') && $booking->user ? [
                 'id' => $booking->user->id,

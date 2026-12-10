@@ -8,7 +8,6 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 
 class AdminUserController extends Controller
 {
@@ -17,11 +16,10 @@ class AdminUserController extends Controller
         $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
             'role' => ['nullable', 'string', 'max:50'],
-            'status' => ['nullable', 'string', 'in:all,active,inactive'],
+            'status' => ['nullable', 'string', 'in:all,pending,active,suspended'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $hasIsActive = Schema::hasColumn('users', 'is_active');
         $query = User::with('roles:id,name');
 
         if ($request->filled('q')) {
@@ -39,31 +37,22 @@ class AdminUserController extends Controller
         }
 
         if ($request->filled('status') && $request->input('status') !== 'all') {
-            $wantActive = $request->input('status') === 'active';
-            if ($hasIsActive) {
-                $query->where('is_active', $wantActive);
-            } else {
-                $query->where('status', $wantActive ? 'active' : 'inactive');
-            }
+            $query->where('status', $request->input('status'));
         }
 
         $perPage = min(max((int) $request->input('per_page', 10), 1), 100);
         $paginator = $query->orderByDesc('created_at')->paginate($perPage);
 
         return response()->json([
-            'data' => collect($paginator->items())->map(function (User $u) use ($hasIsActive): array {
-                $active = $hasIsActive
-                    ? (bool) $u->is_active
-                    : ($u->status === 'active');
-
+            'data' => collect($paginator->items())->map(function (User $u): array {
                 return [
                     'id' => $u->id,
                     'name' => $u->name,
                     'email' => $u->email,
                     'campus_id' => $u->campus_id,
                     'department' => $u->department ?? null,
-                    'status' => $u->status ?? ($active ? 'active' : 'inactive'),
-                    'is_active' => $active,
+                    'status' => $u->status,
+                    'is_active' => $u->status === 'active',
                     'roles' => $u->roles->pluck('name')->values()->all(),
                     'created_at' => $u->created_at?->utc()->toISOString(),
                 ];
@@ -81,7 +70,7 @@ class AdminUserController extends Controller
     {
         $validated = $request->validate([
             'is_active' => ['sometimes', 'boolean'],
-            'status' => ['sometimes', 'string', 'in:active,inactive,suspended'],
+            'status' => ['sometimes', 'string', 'in:active,suspended'],
         ]);
 
         if (! array_key_exists('is_active', $validated) && ! array_key_exists('status', $validated)) {
@@ -92,9 +81,8 @@ class AdminUserController extends Controller
         }
 
         $actor = $request->user();
-        $isActive = array_key_exists('is_active', $validated)
-            ? (bool) $validated['is_active']
-            : ($validated['status'] === 'active');
+        $status = $validated['status'] ?? ((bool) $validated['is_active'] ? 'active' : 'suspended');
+        $isActive = $status === 'active';
 
         if ((int) $actor->id === (int) $user->id && ! $isActive) {
             return response()->json([
@@ -110,16 +98,12 @@ class AdminUserController extends Controller
             ], 409);
         }
 
-        $hasIsActive = Schema::hasColumn('users', 'is_active');
-        $updatePayload = $hasIsActive
-            ? ['is_active' => $isActive]
-            : ['status' => $validated['status'] ?? ($isActive ? 'active' : 'inactive')];
-
-        $user->update($updatePayload);
+        $user->status = $status;
+        $user->save();
 
         ActivityLog::create([
             'actor_user_id' => $actor->id,
-            'action' => $isActive ? 'user.activated' : 'user.deactivated',
+            'action' => $isActive ? 'user.activated' : 'user.suspended',
             'subject_type' => User::class,
             'subject_id' => $user->id,
         ]);
@@ -127,7 +111,7 @@ class AdminUserController extends Controller
         return response()->json([
             'data' => [
                 'id' => $user->id,
-                'status' => $user->status ?? ($isActive ? 'active' : 'inactive'),
+                'status' => $user->status,
                 'is_active' => $isActive,
             ],
             'meta' => ['message' => 'Status akun pengguna berhasil diperbarui.'],
@@ -183,11 +167,7 @@ class AdminUserController extends Controller
     {
         $query = User::whereHas('roles', fn ($q) => $q->where('name', 'admin'));
 
-        if (Schema::hasColumn('users', 'is_active')) {
-            $query->where('is_active', true);
-        } elseif (Schema::hasColumn('users', 'status')) {
-            $query->where('status', 'active');
-        }
+        $query->where('status', 'active');
 
         return $query->count();
     }

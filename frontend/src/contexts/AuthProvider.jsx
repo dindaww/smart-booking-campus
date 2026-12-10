@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import AuthContext from './authContext'
 import { authService } from '../services/authService'
+import { ACCOUNT_SUSPENDED_MESSAGE, getApiErrorMessage } from '../utils/apiError'
 
 function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
@@ -11,12 +12,21 @@ function AuthProvider({ children }) {
     let active = true
 
     const restoreSession = async () => {
-      const result = await authService.getCurrentUser()
-
-      if (active) {
-        setUser(result.user)
-        setSessionError(result.error)
-        setIsLoading(false)
+      try {
+        const restoredUser = await authService.getCurrentUser()
+        if (active) {
+          setUser(restoredUser)
+          setSessionError('')
+        }
+      } catch (error) {
+        if (active) {
+          setUser(null)
+          setSessionError(getApiErrorMessage(error, 'Could not verify your session with the server.'))
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false)
+        }
       }
     }
 
@@ -29,39 +39,75 @@ function AuthProvider({ children }) {
 
   useEffect(() => {
     const handleSessionExpired = () => {
-      setUser((currentUser) => currentUser ? null : currentUser)
+      setUser(null)
+      setSessionError('')
+    }
+
+    const handleAccountInactive = (event) => {
+      setUser(null)
+      setSessionError(event.detail?.message || ACCOUNT_SUSPENDED_MESSAGE)
     }
 
     window.addEventListener('auth:session-expired', handleSessionExpired)
-    return () => window.removeEventListener('auth:session-expired', handleSessionExpired)
+    window.addEventListener('auth:account-inactive', handleAccountInactive)
+    return () => {
+      window.removeEventListener('auth:session-expired', handleSessionExpired)
+      window.removeEventListener('auth:account-inactive', handleAccountInactive)
+    }
   }, [])
 
   const login = useCallback(async (credentials) => {
-    const result = await authService.login(credentials)
-
-    if (result.success) {
+    try {
+      const result = await authService.login(credentials)
       setUser(result.user)
       setSessionError('')
+      return { success: true, ...result }
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, 'Login gagal. Periksa email dan password.'),
+      }
     }
-
-    return result
   }, [])
 
   const register = useCallback(async (details) => {
-    const result = await authService.register(details)
-    if (result.success) {
+    try {
+      const result = await authService.register(details)
       setSessionError('')
-      if (result.user) setUser(result.user)
+      if (result.user) {
+        setUser(result.user)
+      }
+      return { success: true, ...result }
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, 'Registrasi gagal. Silakan coba lagi.'),
+      }
     }
-    return result
   }, [])
 
   const forgotPassword = useCallback(async (email, captchaToken) => {
-    return authService.forgotPassword(email, captchaToken)
+    try {
+      const result = await authService.forgotPassword(email, captchaToken)
+      return { success: true, ...result }
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, 'Unable to request a password reset. Please try again.'),
+      }
+    }
   }, [])
 
   const resetPassword = useCallback(async (details) => {
-    return authService.resetPassword(details)
+    try {
+      const result = await authService.resetPassword(details)
+      return { success: true, ...result }
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, 'Unable to reset your password. The link may have expired.'),
+      }
+    }
   }, [])
 
   const updateUser = useCallback((updates) => {
@@ -69,14 +115,17 @@ function AuthProvider({ children }) {
   }, [])
 
   const logout = useCallback(async () => {
-    const result = await authService.logout()
-
-    if (result.success) {
+    try {
+      await authService.logout()
       setUser(null)
       setSessionError('')
+      return { success: true }
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, 'Tidak dapat menghubungi server untuk logout.'),
+      }
     }
-
-    return result
   }, [])
 
   const value = useMemo(

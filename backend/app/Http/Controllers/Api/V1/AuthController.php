@@ -98,7 +98,9 @@ class AuthController extends Controller
             $request->session()->regenerateToken();
 
             return response()->json([
-                'message' => 'Your account is currently '.$user->status.'.',
+                'message' => $user->status === 'suspended'
+                    ? 'Your account has been suspended. Please contact the administrator.'
+                    : 'Your account is currently '.$user->status.'.',
                 'code' => 'ACCOUNT_INACTIVE',
             ], 403);
         }

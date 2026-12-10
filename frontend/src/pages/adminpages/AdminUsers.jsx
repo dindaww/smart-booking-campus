@@ -4,7 +4,8 @@ import { getAdminUsers, updateAdminUserStatus } from '../../services/adminServic
 import { getApiErrorMessage } from '../../services/bookingService'
 
 const ROLE_OPTIONS = ['user', 'admin']
-const USER_STATUSES = ['active', 'inactive', 'suspended']
+const USER_STATUSES = ['active', 'suspended']
+const USER_STATUS_FILTERS = ['pending', ...USER_STATUSES]
 
 function AdminUserRow({ user, currentUserId, busy, onSaveStatus }) {
   const [status, setStatus] = useState(user.status)
@@ -17,6 +18,7 @@ function AdminUserRow({ user, currentUserId, busy, onSaveStatus }) {
       <td>
         <div className="admin-user-edit-cell">
           <select aria-label={`Status for ${user.name}`} value={status} disabled={isSelf || busy} onChange={(event) => setStatus(event.target.value)}>
+            {!USER_STATUSES.includes(user.status) && <option value={user.status} disabled>{user.status}</option>}
             {USER_STATUSES.map((value) => <option value={value} key={value}>{value}</option>)}
           </select>
           <button type="button" disabled={isSelf || busy || status === user.status} onClick={() => onSaveStatus(user, status)}>Save</button>
@@ -83,7 +85,7 @@ function AdminUsers() {
     <div className="admin-page-heading"><div><p className="eyebrow">ACCESS CONTROL</p><h1>User Management</h1><p className="muted">Manage account status and review assigned roles.</p></div></div>
     <form className="admin-user-filters" onSubmit={submitFilters}>
       <label className="field">Search users<input value={filters.q} onChange={(event) => setFilters((current) => ({ ...current, q: event.target.value }))} placeholder="Name, email, or campus ID" /></label>
-      <label className="field">Status<select value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}><option value="">All statuses</option>{USER_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="field">Status<select value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}><option value="">All statuses</option>{USER_STATUS_FILTERS.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
       <label className="field">Role<select value={filters.role} onChange={(event) => setFilters((current) => ({ ...current, role: event.target.value }))}><option value="">All roles</option>{ROLE_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
       <button className="button button-primary" type="submit">Apply filters</button>
     </form>

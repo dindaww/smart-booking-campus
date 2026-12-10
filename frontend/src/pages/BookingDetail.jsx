@@ -9,6 +9,8 @@ import {
 } from '../services/bookingService'
 import { getSafeDocumentUrl } from '../utils/documentUrl'
 
+const MAX_TIMEOUT_DELAY = 2_147_483_647
+
 function formatDate(value) {
   if (!value) return '—'
   return new Intl.DateTimeFormat('en-GB', {
@@ -32,6 +34,25 @@ function BookingDetail() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [currentTime, setCurrentTime] = useState(null)
+
+  useEffect(() => {
+    const bookingStart = Date.parse(booking?.start_at)
+    let timeoutId
+
+    const refreshTime = () => {
+      const now = Date.now()
+      setCurrentTime(now)
+
+      const remaining = bookingStart - now
+      if (Number.isFinite(bookingStart) && remaining > 0) {
+        timeoutId = window.setTimeout(refreshTime, Math.min(remaining, MAX_TIMEOUT_DELAY))
+      }
+    }
+
+    timeoutId = window.setTimeout(refreshTime, 0)
+    return () => window.clearTimeout(timeoutId)
+  }, [booking?.start_at])
 
   useEffect(() => {
     let active = true
@@ -102,9 +123,11 @@ function BookingDetail() {
 
   const status = booking?.status || 'pending'
   const statusLabel = status.charAt(0).toUpperCase() + status.slice(1)
+  const bookingStart = Date.parse(booking.start_at)
   const canCancel = ['pending', 'approved'].includes(status)
-    && Number.isFinite(Date.parse(booking.start_at))
-    && new Date(booking.start_at).getTime() > Date.now()
+    && Number.isFinite(bookingStart)
+    && currentTime !== null
+    && bookingStart > currentTime
 
   return (
     <main className="content-wrap narrow-content">

@@ -119,12 +119,89 @@ class SecurityAuthorizationTest extends TestCase
         $admin = User::where('email', 'admin@undiksha.ac.id')->firstOrFail();
         Sanctum::actingAs($admin);
 
-        $this->patchJson("/api/v1/admin/users/{$admin->id}/status", ['status' => 'inactive'])
+        $this->patchJson("/api/v1/admin/users/{$admin->id}/status", ['status' => 'suspended'])
             ->assertStatus(422)->assertJsonPath('code', 'SELF_DEACTIVATION_FORBIDDEN');
         $this->patchJson("/api/v1/admin/users/{$admin->id}/roles", ['roles' => ['user']])
             ->assertStatus(422)->assertJsonPath('code', 'SELF_DEMOTION_FORBIDDEN');
         $this->assertTrue($admin->fresh()->hasRole('admin'));
         $this->assertSame('active', $admin->fresh()->status);
+    }
+
+    public function test_admin_can_suspend_users_and_filter_with_search_and_pagination(): void
+    {
+        $admin = User::where('email', 'admin@undiksha.ac.id')->firstOrFail();
+        $target = User::factory()->create([
+            'name' => 'Status Filter Candidate One',
+            'email' => 'status-candidate-one@example.test',
+        ]);
+        $target->forceFill(['status' => 'active'])->save();
+        $secondCandidate = User::factory()->create([
+            'name' => 'Status Filter Candidate Two',
+            'email' => 'status-candidate-two@example.test',
+        ]);
+        $secondCandidate->forceFill(['status' => 'suspended'])->save();
+        $thirdCandidate = User::factory()->create([
+            'name' => 'Status Filter Candidate Three',
+            'email' => 'status-candidate-three@example.test',
+        ]);
+        $thirdCandidate->forceFill(['status' => 'suspended'])->save();
+
+        Sanctum::actingAs($admin);
+
+        $this->patchJson("/api/v1/admin/users/{$target->id}/status", ['status' => 'suspended'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'suspended')
+            ->assertJsonPath('data.is_active', false);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $target->id,
+            'status' => 'suspended',
+        ]);
+
+        $this->getJson('/api/v1/admin/users?q=Status%20Filter%20Candidate&status=suspended&per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.per_page', 1)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'suspended');
+
+        $this->getJson('/api/v1/admin/users?status=active')
+            ->assertOk()
+            ->assertJsonPath('meta.total', User::where('status', 'active')->count());
+
+        $this->getJson('/api/v1/admin/users?status=inactive')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
+    }
+
+    public function test_suspended_account_login_returns_account_inactive_code(): void
+    {
+        config([
+            'services.turnstile.secret' => 'test-secret',
+            'services.turnstile.hostnames' => [],
+        ]);
+        Http::fake([
+            'challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response([
+                'success' => true,
+                'action' => 'login',
+                'hostname' => 'localhost',
+            ]),
+        ]);
+
+        $suspendedUser = User::factory()->create([
+            'email' => 'suspended-login@example.test',
+            'password' => 'TestPassword123',
+        ]);
+        $suspendedUser->forceFill(['status' => 'suspended'])->save();
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $suspendedUser->email,
+            'password' => 'TestPassword123',
+            'captcha_token' => 'valid-test-token',
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'ACCOUNT_INACTIVE')
+            ->assertJsonPath('message', 'Your account has been suspended. Please contact the administrator.');
     }
 
     public function test_failed_login_attempts_are_rate_limited_by_email_and_ip(): void
@@ -217,7 +294,10 @@ class SecurityAuthorizationTest extends TestCase
         $user->forceFill(['status' => 'suspended'])->save();
         Sanctum::actingAs($user);
 
-        $this->getJson('/api/v1/auth/me')->assertForbidden()->assertJsonPath('code', 'ACCOUNT_INACTIVE');
+        $this->getJson('/api/v1/auth/me')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'ACCOUNT_INACTIVE')
+            ->assertJsonPath('message', 'Your account has been suspended. Please contact the administrator.');
     }
 
     public function test_public_catalog_and_policy_do_not_expose_internal_fields(): void

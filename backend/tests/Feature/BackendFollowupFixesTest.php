@@ -115,6 +115,49 @@ class BackendFollowupFixesTest extends TestCase
         );
     }
 
+    public function test_booking_approval_persists_admin_id_in_approved_by_column(): void
+    {
+        NotificationFacade::fake();
+        $student = User::where('email', 'mahasiswa@student.undiksha.ac.id')->firstOrFail();
+        $admin = User::where('email', 'admin@undiksha.ac.id')->firstOrFail();
+        $booking = $this->createBooking($student, Room::firstOrFail());
+
+        Sanctum::actingAs($admin);
+
+        $this->patchJson("/api/v1/admin/bookings/{$booking->id}/status", [
+            'status' => 'approved',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.decided_by', $admin->id);
+
+        $this->assertDatabaseHas('bookings', [
+            'id' => $booking->id,
+            'status' => 'approved',
+            'approved_by' => $admin->id,
+        ]);
+    }
+
+    public function test_room_analytics_uses_only_active_rooms_for_room_rows(): void
+    {
+        $admin = User::where('email', 'admin@undiksha.ac.id')->firstOrFail();
+        $inactiveRoom = Room::firstOrFail();
+        $inactiveRoom->status = 'inactive';
+        $inactiveRoom->save();
+        Sanctum::actingAs($admin);
+
+        $summary = $this->getJson('/api/v1/admin/analytics/summary')->assertOk();
+        $roomAnalytics = $this->getJson('/api/v1/admin/analytics/rooms')->assertOk();
+
+        $this->assertSame(
+            $summary->json('data.rooms.active'),
+            count($roomAnalytics->json('data')),
+        );
+        $this->assertNotContains(
+            $inactiveRoom->id,
+            array_column($roomAnalytics->json('data'), 'room_id'),
+        );
+    }
+
     public function test_profile_photo_can_be_removed_and_upload_urls_use_public_disk_url(): void
     {
         Storage::fake('public');
